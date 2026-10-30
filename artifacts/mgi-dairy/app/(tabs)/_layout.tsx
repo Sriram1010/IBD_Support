@@ -14,26 +14,30 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.tint,
         tabBarInactiveTintColor: colors.tabIconDefault,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
+          borderTopLeftRadius: 22,
+          borderTopRightRadius: 22,
           elevation: 0,
           height: Platform.OS === "web" ? 84 : 54 + insets.bottom,
           paddingBottom: Platform.OS === "web" ? 18 : insets.bottom,
           paddingTop: 7,
         },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: "600", marginTop: 1 },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: "700", marginTop: 1 },
         tabBarIconStyle: { marginTop: 1 },
         tabBarItemStyle: { paddingHorizontal: 0 },
       }}
     >
-      <Tabs.Screen name="guide" options={{ title: "Guide", tabBarIcon: ({ color }) => <Feather name="compass" size={20} color={color} /> }} />
-      <Tabs.Screen name="index" options={{ title: "Diary", tabBarIcon: ({ color }) => <Feather name="book-open" size={19} color={color} /> }} />
-      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarIcon: ({ color }) => <Feather name="list" size={19} color={color} /> }} />
-      <Tabs.Screen name="more" options={{ title: "More", tabBarIcon: ({ color }) => <Feather name="grid" size={19} color={color} /> }} />
+      <Tabs.Screen name="index" options={{ title: "Guide", tabBarButtonTestID: "tab-guide", tabBarIcon: ({ color }) => <Feather name="message-circle" size={20} color={color} /> }} />
+      <Tabs.Screen name="diary" options={{ title: "Diary", tabBarButtonTestID: "tab-diary", tabBarIcon: ({ color }) => <Feather name="book-open" size={19} color={color} /> }} />
+      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarButtonTestID: "tab-menu", tabBarIcon: ({ color }) => <Feather name="list" size={19} color={color} /> }} />
+      <Tabs.Screen name="more" options={{ title: "More", tabBarButtonTestID: "tab-more", tabBarIcon: ({ color }) => <Feather name="grid" size={19} color={color} /> }} />
+      <Tabs.Screen name="guide" options={{ href: null }} />
       <Tabs.Screen name="calendar" options={{ href: null }} />
       <Tabs.Screen name="triggers" options={{ href: null }} />
       <Tabs.Screen name="meds" options={{ href: null }} />

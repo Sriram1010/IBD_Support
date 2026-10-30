@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Alert, Platform, useColorScheme, KeyboardAvoidingView, ActivityIndicator, Image
+  TextInput, Alert, Platform, useColorScheme, ActivityIndicator, Image
 } from "react-native";
+import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname, useRouter } from "expo-router";
@@ -11,6 +12,12 @@ import * as ImagePicker from "expo-image-picker";
 import { useApp as useAppContext } from "@/context/AppContext";
 import Colors from "@/constants/colors";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
+import { HealthSummary, PhotoActionCards, SummarySegment } from "@/components/AssistantParts";
+import { useDateString } from "@/hooks/useDateString";
+
+const foodImg0 = require("@/assets/images/food-action-0.jpg");
+const foodImg1 = require("@/assets/images/food-action-1.jpg");
+const foodImg2 = require("@/assets/images/food-action-2.jpg");
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 import {
   useCreateAiMealAssistant,
@@ -30,10 +37,11 @@ export default function AiMealsScreen() {
   const isDark = useColorScheme() === "dark";
   const colors = Colors[isDark ? "dark" : "light"];
   const router = useRouter();
-  const isGuideTab = usePathname() === "/guide";
+  const pathname = usePathname();
+  const isGuideTab = pathname === "/" || pathname === "/guide";
 
   const {
-    foodTriggers, meals, symptomLogs, addMenuItem,
+    foodTriggers, meals, symptomLogs, bowelLogs, waterEntries, addMenuItem,
     aiLearningEvents, addAiLearningEvent, clearAiLearningEvents, aiConsentGiven, setAiConsentGiven
   } = useAppContext();
 
@@ -46,6 +54,8 @@ export default function AiMealsScreen() {
   const [reactionOutcome, setReactionOutcome] = useState<"worked_well" | "mixed" | "did_not_work" | null>(null);
   const [reactionNotes, setReactionNotes] = useState("");
   const [reactionSaved, setReactionSaved] = useState(false);
+  const [showContext, setShowContext] = useState(false);
+  const today = useDateString();
 
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [imageBase64, setImageBase64] = useState<string | null>(null);
@@ -363,19 +373,38 @@ export default function AiMealsScreen() {
   // -------------------------------------------------------------
   // MAIN FLOW
   // -------------------------------------------------------------
+  const todaysMeals = meals.filter((m) => m.date === today);
+  const todaysSymptoms = symptomLogs.filter((s) => s.date === today);
+  const todaysBowel = bowelLogs.find((b) => b.date === today);
+  const todaysWater = waterEntries.filter((w) => w.date === today).reduce((sum, w) => sum + w.amountMl, 0);
+  const summarySegments: SummarySegment[] = [
+    { key: "meals", label: "Meals", logged: todaysMeals.length > 0, detail: todaysMeals.length > 0 ? `${todaysMeals.length} logged` : "None yet" },
+    { key: "checkin", label: "Check-in", logged: todaysSymptoms.length > 0, detail: todaysSymptoms.length > 0 ? `${todaysSymptoms.length} saved` : "None yet" },
+    { key: "bowel", label: "Bowel", logged: !!todaysBowel, detail: todaysBowel ? `${todaysBowel.count} logged` : "None yet" },
+    { key: "water", label: "Water", logged: todaysWater > 0, detail: todaysWater > 0 ? `${todaysWater} ml` : "None yet" },
+  ];
+
+  const selectAsk = () => { setShortcut("ideas"); setMode("suggestions"); };
+  const selectCheck = () => { setShortcut("check"); setMode("scan"); };
+  const isReaction = shortcut === "reaction" && !result;
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topPad }]}>
       <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.borderLight }]}>
         <View style={styles.headerSide}>
           {isGuideTab ? <View style={styles.headerBtn} /> : (
-            <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn} accessibilityLabel="Go back">
               <Feather name="arrow-left" size={21} color={colors.text} />
             </TouchableOpacity>
           )}
         </View>
-        <Text style={[styles.headerTitle, { color: colors.text }]}>Food Guide <Text style={{ color: colors.teal }}>·</Text></Text>
-        <View style={styles.headerActions}>
+        <View style={styles.headerCenter}>
+          <Text style={[styles.headerTitle, { color: colors.text }]}>Happy Colon</Text>
+          <Text style={[styles.headerSub, { color: colors.teal }]}>Food companion</Text>
+        </View>
+        <View style={[styles.headerActions, { justifyContent: "flex-end" }]}>
           <TouchableOpacity
+            testID="assistant-data-controls"
             accessibilityRole="button"
             accessibilityLabel="Manage AI consent and learning data"
             onPress={() => {
@@ -417,42 +446,22 @@ export default function AiMealsScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-        <AutoHideScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomPad + 24 }]}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <AutoHideScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1 }} contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}>
 
-          {/* CAPTURE & CONNECT STAGE */}
           {!result && (
             <View style={styles.stageContainer}>
-              <View style={styles.hero}>
-                <View style={[styles.heroMark, { backgroundColor: colors.gold + "25" }]}>
-                  <Feather name="heart" size={18} color={colors.goldText} />
-                </View>
-                <Text style={[styles.eyebrow, { color: colors.teal }]}>YOUR FOOD COMPANION</Text>
-                <Text style={[styles.heroTitle, { color: colors.text }]}>A little clarity{"\n"}for your next bite.</Text>
-                <Text style={[styles.heroSubtitle, { color: colors.textSecondary }]}>Ask about a food, scan a plate, or find an idea shaped by what you’ve learned.</Text>
-              </View>
+              <HealthSummary colors={colors} segments={summarySegments} onOpenDiary={() => router.push("/diary")} />
+              <PhotoActionCards
+                colors={colors}
+                actions={[
+                  { key: "check", title: "Check food", caption: "Photo or name", icon: "camera", image: foodImg0, selected: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
+                  { key: "recent", title: "Recent logs", caption: "Open calendar", icon: "calendar", image: foodImg1, onPress: () => router.push("/calendar") },
+                  { key: "reaction", title: "Log reaction", caption: "How it sat", icon: "activity", image: foodImg2, selected: shortcut === "reaction", onPress: () => setShortcut("reaction") },
+                ]}
+              />
 
-              <View style={styles.shortcutRow}>
-                {([
-                  { key: "check", title: "Check food", icon: "search" },
-                  { key: "reaction", title: "Log reaction", icon: "activity" },
-                  { key: "ideas", title: "Recipe ideas", icon: "book-open" },
-                ] as const).map((item) => (
-                  <TouchableOpacity
-                    key={item.key}
-                    testID={`food-guide-${item.key}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: shortcut === item.key }}
-                    style={[styles.shortcut, { backgroundColor: shortcut === item.key ? colors.gold + "29" : colors.card, borderColor: shortcut === item.key ? colors.gold : colors.border }]}
-                    onPress={() => { setShortcut(item.key); if (item.key === "check") setMode("scan"); if (item.key === "ideas") setMode("suggestions"); }}
-                  >
-                    <Feather name={item.icon} size={15} color={shortcut === item.key ? colors.purple : colors.textSecondary} />
-                    <Text style={[styles.shortcutText, { color: colors.text }]}>{item.title}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              {shortcut === "reaction" ? (
+              {isReaction ? (
                 <View style={[styles.composer, { backgroundColor: colors.card, borderColor: colors.border }]}>
                   <View style={styles.composerHeading}>
                     <View style={[styles.smallIcon, { backgroundColor: colors.tealLight }]}><Feather name="activity" size={19} color={colors.teal} /></View>
@@ -491,47 +500,28 @@ export default function AiMealsScreen() {
                 </View>
               ) : (
                 <>
-                  <View style={[styles.composer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                    <View style={styles.composerHeading}>
-                      <View style={[styles.smallIcon, { backgroundColor: colors.gold + "29" }]}><Feather name={mode === "scan" ? "camera" : "message-circle"} size={20} color={colors.purple} /></View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.composerTitle, { color: colors.text }]}>{mode === "scan" ? "Check a food" : "What sounds good?"}</Text>
-                        <Text style={[styles.composerHint, { color: colors.textSecondary }]}>{mode === "scan" ? "Start with a photo of your food" : "Tell me what you’re looking for"}</Text>
-                      </View>
+                  <View style={styles.bubbleRow}>
+                    <View style={[styles.avatar, { backgroundColor: colors.leafLight }]}>
+                      <Feather name="heart" size={15} color={colors.leaf} />
                     </View>
-                    {mode === "scan" && (
-                      imageUri ? (
-                        <View style={styles.imagePreviewContainer}>
-                          <Image source={{ uri: imageUri }} style={[styles.imagePreview, { borderColor: colors.border }]} />
-                          <TouchableOpacity accessibilityLabel="Remove photo" style={[styles.removeImageBtn, { backgroundColor: colors.destructive }]} onPress={() => { setImageUri(null); setImageBase64(null); setImageMime(null); }}><Feather name="x" size={19} color={colors.background} /></TouchableOpacity>
-                        </View>
-                      ) : (
-                        <View style={styles.photoActionRow}>
-                          <TouchableOpacity style={[styles.photoActionBtn, { backgroundColor: colors.gold + "20", borderColor: colors.gold + "80" }]} onPress={() => pickImage(true)}><Feather name="camera" size={19} color={colors.purple} /><Text style={[styles.photoActionText, { color: colors.text }]}>Camera</Text></TouchableOpacity>
-                          <TouchableOpacity style={[styles.photoActionBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]} onPress={() => pickImage(false)}><Feather name="image" size={19} color={colors.purple} /><Text style={[styles.photoActionText, { color: colors.text }]}>Library</Text></TouchableOpacity>
-                        </View>
-                      )
-                    )}
-                    <TextInput
-                      style={[styles.composerInput, { color: colors.text }]}
-                      placeholder={mode === "scan" ? "Anything I should know about this food? (optional)" : "e.g. A comforting lunch without dairy..."}
-                      placeholderTextColor={colors.placeholder}
-                      value={prompt}
-                      onChangeText={setPrompt}
-                      multiline
-                      numberOfLines={3}
-                    />
-                    <View style={[styles.composerFooter, { borderTopColor: colors.borderLight }]}>
-                      <View style={styles.composerTools}>
-                        <TouchableOpacity accessibilityLabel="Take food photo" onPress={() => pickImage(true)} style={[styles.toolBtn, { backgroundColor: colors.gold + "31" }]}><Feather name="camera" size={18} color={colors.purple} /></TouchableOpacity>
-                        <TouchableOpacity accessibilityLabel="Choose food photo" onPress={() => pickImage(false)} style={[styles.toolBtn, { backgroundColor: colors.inputBg }]}><Feather name="image" size={18} color={colors.teal} /></TouchableOpacity>
-                        <Text style={[styles.composerFootnote, { color: colors.textSecondary }]}>{mode === "scan" ? "Photo + context" : "Add a photo"}</Text>
-                      </View>
-                      <TouchableOpacity testID="food-guide-submit" accessibilityLabel={mode === "scan" ? "Analyze food" : "Get recipe ideas"} disabled={createAssistant.isPending} onPress={handleGenerate} style={[styles.sendBtn, { backgroundColor: colors.purple, opacity: createAssistant.isPending ? 0.55 : 1 }]}>
-                        {createAssistant.isPending ? <ActivityIndicator size="small" color={colors.background} /> : <Feather name="arrow-up" size={21} color={colors.background} />}
-                      </TouchableOpacity>
+                    <View style={[styles.bubble, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
+                      <Text style={[styles.bubbleText, { color: colors.text }]}>
+                        {mode === "scan"
+                          ? "Add a photo of your plate with the image button below, and tell me anything I should know. I will weigh it against your safe foods and triggers."
+                          : "What sounds good? Ask about a food or a meal idea, and I will shape it around what you have logged."}
+                      </Text>
+                      <Text style={[styles.bubbleMeta, { color: colors.textSecondary }]}>
+                        Using {foodTriggers.filter(f => f.category === "safe").length} safe foods, {foodTriggers.filter(f => f.category === "trigger" || f.category === "flareup").length} triggers, {Math.min(aiLearningEvents.length, 10)} outcomes
+                      </Text>
                     </View>
                   </View>
+                  {mode === "scan" && imageUri && (
+                    <View style={[styles.imagePreviewContainer, styles.userImage]}>
+                      <Image source={{ uri: imageUri }} style={[styles.imagePreview, { borderColor: colors.border }]} />
+                      <TouchableOpacity testID="assistant-remove-photo" accessibilityLabel="Remove photo" style={[styles.removeImageBtn, { backgroundColor: colors.destructive }]} onPress={() => { setImageUri(null); setImageBase64(null); setImageMime(null); }}><Feather name="x" size={19} color={colors.background} /></TouchableOpacity>
+                    </View>
+                  )}
+                  {showContext && (
                   <View style={[styles.contextPanel, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
                     <View style={styles.contextHeading}><Feather name="sliders" size={16} color={colors.teal} /><Text style={[styles.contextHeadingText, { color: colors.text }]}>Make it yours</Text></View>
                     <Text style={[styles.fieldCaption, { color: colors.textSecondary }]}>HOW IS YOUR GUT TODAY?</Text>
@@ -556,13 +546,12 @@ export default function AiMealsScreen() {
                       <Text style={[styles.connectionNoteText, { color: colors.textSecondary }]}>Using {foodTriggers.filter(f => f.category === "safe").length} safe foods · {foodTriggers.filter(f => f.category === "trigger" || f.category === "flareup").length} triggers · {Math.min(symptomLogs.length, 5)} check-ins · {Math.min(aiLearningEvents.length, 10)} outcomes</Text>
                     </View>
                   </View>
+                  )}
                   <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>Gemini receives your prompt, chosen photo, food names, recent meal names, numeric symptoms, urgent flags and outcome labels. Raw symptom and feedback notes stay on this device. General guidance only, not medical advice.</Text>
                 </>
               )}
             </View>
           )}
-
-          {/* GUIDE & LEARN STAGE */}
           {result && (
             <View style={styles.stageContainer}>
               <TouchableOpacity style={[styles.resetBtn, { backgroundColor: colors.gold + "26" }]} onPress={() => setResult(null)}>
@@ -785,6 +774,52 @@ export default function AiMealsScreen() {
           )}
 
         </AutoHideScrollView>
+
+        <View style={[styles.dock, { backgroundColor: colors.background, paddingBottom: isGuideTab ? 8 : bottomPad }]}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dockChips}>
+            {result && (
+              <TouchableOpacity testID="assistant-chip-new" onPress={() => setResult(null)} style={[styles.dockChip, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Feather name="rotate-ccw" size={13} color={colors.purple} />
+                <Text style={[styles.dockChipText, { color: colors.text }]}>New question</Text>
+              </TouchableOpacity>
+            )}
+            {([
+              { key: "ideas", label: "Meal ideas", icon: "message-circle", active: shortcut === "ideas", onPress: () => { selectAsk(); setResult(null); } },
+              { key: "check", label: "Check a photo", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); setResult(null); } },
+              { key: "reaction", label: "Log reaction", icon: "activity", active: shortcut === "reaction", onPress: () => { setShortcut("reaction"); setResult(null); } },
+              { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { setResult(null); if (shortcut === "reaction") selectAsk(); setShowContext((v) => !v); } },
+            ] as const).map((c) => (
+              <TouchableOpacity key={c.key} testID={`assistant-chip-${c.key}`} accessibilityRole="button" accessibilityState={{ selected: c.active }} onPress={c.onPress} style={[styles.dockChip, { backgroundColor: c.active ? colors.leafLight : colors.card, borderColor: c.active ? colors.leaf : colors.border }]}>
+                <Feather name={c.icon} size={13} color={c.active ? colors.leaf : colors.textSecondary} />
+                <Text style={[styles.dockChipText, { color: c.active ? colors.leaf : colors.text }]}>{c.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          {!isReaction && (
+            <View style={[styles.dockComposer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <TouchableOpacity testID="assistant-pick-image" accessibilityLabel="Choose food photo" onPress={() => pickImage(false)} style={styles.dockTool}>
+                <Feather name="image" size={20} color={colors.teal} />
+              </TouchableOpacity>
+              {Platform.OS !== "web" && (
+                <TouchableOpacity testID="assistant-take-photo" accessibilityLabel="Take food photo" onPress={() => pickImage(true)} style={styles.dockTool}>
+                  <Feather name="camera" size={20} color={colors.teal} />
+                </TouchableOpacity>
+              )}
+              <TextInput
+                testID="assistant-input"
+                style={[styles.dockInput, { color: colors.text }]}
+                placeholder={mode === "scan" ? "Anything about this food? (optional)" : "Ask about a food or meal..."}
+                placeholderTextColor={colors.placeholder}
+                value={prompt}
+                onChangeText={setPrompt}
+                multiline
+              />
+              <TouchableOpacity testID="food-guide-submit" accessibilityLabel={mode === "scan" ? "Analyze food" : "Get recipe ideas"} disabled={createAssistant.isPending} onPress={handleGenerate} style={[styles.sendBtn, { backgroundColor: colors.purple, opacity: createAssistant.isPending ? 0.55 : 1 }]}>
+                {createAssistant.isPending ? <ActivityIndicator size="small" color={colors.background} /> : <Feather name="arrow-up" size={20} color={colors.background} />}
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
       </KeyboardAvoidingView>
     </View>
   );
@@ -804,6 +839,21 @@ const styles = StyleSheet.create({
   headerBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   headerSide: { width: 86 },
   headerActions: { width: 86, flexDirection: "row", alignItems: "center" },
+  headerCenter: { flex: 1, alignItems: "center" },
+  headerSub: { fontSize: 10, fontWeight: "700" as const, letterSpacing: 0.6, marginTop: 1 },
+  bubbleRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginTop: 10 },
+  avatar: { width: 30, height: 30, borderRadius: 11, alignItems: "center", justifyContent: "center" },
+  bubble: { flex: 1, borderWidth: 1, borderRadius: 18, borderTopLeftRadius: 6, padding: 14 },
+  bubbleText: { fontSize: 14, lineHeight: 21 },
+  bubbleMeta: { fontSize: 11, marginTop: 8 },
+  userImage: { alignSelf: "flex-end", width: "70%" },
+  dock: { paddingHorizontal: 14, paddingTop: 8, gap: 8 },
+  dockChips: { gap: 7, paddingHorizontal: 2 },
+  dockChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: 17, borderWidth: 1 },
+  dockChipText: { fontSize: 12, fontWeight: "700" as const },
+  dockComposer: { flexDirection: "row", alignItems: "flex-end", borderWidth: 1, borderRadius: 24, paddingLeft: 6, paddingRight: 5, paddingVertical: 5, gap: 2 },
+  dockTool: { width: 38, height: 44, alignItems: "center", justifyContent: "center" },
+  dockInput: { flex: 1, fontSize: 15, minHeight: 44, maxHeight: 110, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 6 },
   headerTitle: { fontSize: 17, fontWeight: "700" as const, letterSpacing: -0.4 },
   scrollContent: { paddingHorizontal: 22, paddingTop: 18 },
 
