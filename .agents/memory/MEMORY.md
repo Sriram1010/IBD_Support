@@ -3,3 +3,4 @@
 - [GitHub push authentication](github-push-auth.md) — connected GitHub API access does not guarantee Git CLI credentials; preserve commit identity when using the API.
 - [Diary entry interaction](diary-entry-interaction.md) — use bottom sheets for daily tile details, not inline expansion; Diary bowel logs must stay in sync with Calendar.
 - [Expo React catalog alignment](expo-react-catalog.md) — match the workspace React catalog to Expo's SDK pin to avoid duplicate React instances in native modules.
+- [Expo Router tab visibility](expo-router-tab-visibility.md) — SDK 58 redirects away from navigation-hidden tabs; hide only the bar item for secondary records.

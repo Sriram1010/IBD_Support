@@ -1,5 +1,6 @@
 import React, { useRef, useState, useEffect } from "react";
 import { ScrollView, View, Text, Platform, TextInput, TouchableOpacity } from "react-native";
+import type { ScrollViewInstance } from "react-native";
 
 const ITEM_HEIGHT = 46;
 const VISIBLE = 5;
@@ -25,7 +26,7 @@ export function WheelPicker({
   width = 72,
   colors,
 }: WheelPickerProps) {
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [selIdx, setSelIdx] = useState(initialIndex);
   const mounted = useRef(false);
 
