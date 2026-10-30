@@ -543,20 +543,6 @@ export default function DiaryScreen() {
             )}
           </View>
 
-          <View style={styles.quickSection}>
-            <Text style={[styles.smallHeading, { color: colors.textSecondary }]}>QUICK ACTIONS</Text>
-            <View style={styles.quickRow}>
-              <TouchableOpacity testID="quick-add-meal" onPress={openAddMeal} style={[styles.quickAction, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <View style={[styles.quickIcon, { backgroundColor: colors.leafLight }]}><Feather name="plus" size={17} color={colors.leaf} /></View>
-                <Text style={[styles.quickText, { color: colors.text }]}>Add meal</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="quick-add-water" onPress={() => setShowWaterModal(true)} style={[styles.quickAction, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <View style={[styles.quickIcon, { backgroundColor: colors.tealLight }]}><Feather name="droplet" size={17} color={colors.teal} /></View>
-                <Text style={[styles.quickText, { color: colors.text }]}>Log water</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
           <TouchableOpacity testID="open-food-guide" onPress={() => router.push("/")} style={[styles.guideBanner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={[styles.guideIllustration, { backgroundColor: colors.leafLight }]}>
               <Feather name="compass" size={25} color={colors.leaf} />
@@ -1365,12 +1351,7 @@ const styles = StyleSheet.create({
   metricDivider: { height: 27, width: 1 },
   overviewNote: { fontSize: 11, lineHeight: 16, textAlign: "center" },
   skeleton: { height: 64, borderRadius: 9, marginTop: 15, opacity: 0.45 },
-  quickSection: { marginTop: 24 },
   smallHeading: { fontSize: 10, fontWeight: "700", letterSpacing: 1.45 },
-  quickRow: { flexDirection: "row", gap: 10, marginTop: 10 },
-  quickAction: { flex: 1, minHeight: 56, borderWidth: 1, borderRadius: 13, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 11 },
-  quickIcon: { width: 31, height: 31, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  quickText: { fontSize: 13, fontWeight: "600" },
   guideBanner: { borderWidth: 1, borderRadius: 17, flexDirection: "row", alignItems: "center", padding: 12, gap: 12, marginTop: 18 },
   guideIllustration: { width: 58, height: 60, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   guideEyebrow: { fontSize: 9, fontWeight: "700", letterSpacing: 1.1 },
