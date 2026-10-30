@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Alert, Platform, useColorScheme, ActivityIndicator, Image
@@ -8,6 +8,15 @@ import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as Crypto from "expo-crypto";
+import { useAuth } from "@clerk/expo";
+import { useQueryClient } from "@tanstack/react-query";
+
+import { useGuideSession } from "@/context/GuideSessionContext";
+import { AccountButton } from "@/components/AccountButton";
+import { ConversationThread } from "@/components/guide/ConversationThread";
+import { HistoryConsentSheet } from "@/components/guide/HistoryConsentSheet";
+import { AiConversationMessage, CONVERSATIONS_ROOT, apiErrorData, errorMessage } from "@/hooks/useConversations";
 
 import { useApp as useAppContext } from "@/context/AppContext";
 import Colors from "@/constants/colors";
@@ -28,9 +37,23 @@ import {
   AiMealSuggestion,
   AiMealAssistantInputGutState,
   AiMealAssistantInputRedFlagSymptomsItem,
+  AiMealAssistantInput,
 } from "@workspace/api-client-react";
 
 const MAX_IMAGE_BASE64_LENGTH = 11_184_812;
+
+/** A question awaiting (re)send. clientRequestId is reused so the server can de-duplicate retries. */
+interface PendingRetry {
+  clientRequestId: string;
+  conversationId: string | null;
+  prompt: string;
+  mode: AiMealAssistantInputMode;
+  mealType: AiMealAssistantInputMealType;
+  preferences: string;
+  gutState: AiMealAssistantInputGutState;
+  imageAttached: boolean;
+  messageId?: string;
+}
 
 export default function AiMealsScreen() {
   const insets = useSafeAreaInsets();
@@ -63,6 +86,28 @@ export default function AiMealsScreen() {
 
   const createAssistant = useCreateAiMealAssistant();
   const [result, setResult] = useState<AiMealAssistantResult | null>(null);
+  const { isSignedIn, userId } = useAuth();
+  const queryClient = useQueryClient();
+  const {
+    activeConversationId, openConversation, newConversation, resetToken,
+    historyConsent, historyConsentLoaded, grantHistoryConsent, revokeHistoryConsent,
+  } = useGuideSession();
+  const [pendingRetry, setPendingRetry] = useState<PendingRetry | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [consentSheet, setConsentSheet] = useState(false);
+  const afterConsentRef = useRef<(() => void) | null>(null);
+  // Mirrors the conversation the in-flight request belongs to, so a stale response never lands in another owner's thread.
+  const ownerRef = useRef(userId);
+  ownerRef.current = userId;
+
+  // New conversation / opened from history / owner changed: discard local turn state.
+  useEffect(() => {
+    setResult(null);
+    setPendingRetry(null);
+    setRetryingId(null);
+    setPrompt("");
+    setImageUri(null); setImageBase64(null); setImageMime(null);
+  }, [resetToken]);
 
   // Learn Card State
   const [feedbackOutcome, setFeedbackOutcome] = useState<"worked_well" | "mixed" | "did_not_work" | null>(null);
@@ -125,14 +170,26 @@ export default function AiMealsScreen() {
     }
   };
 
-  const handleGenerate = () => {
-    if (mode === "scan" && !imageBase64) {
-      Alert.alert("Image Required", "Please take or select a photo to scan.");
-      return;
+  const requireAccountAndConsent = (then: () => void): boolean => {
+    if (!isSignedIn) {
+      Alert.alert("Sign in to ask", "The Guide needs an account so your questions can be answered and saved privately. Your Diary works without one.", [
+        { text: "Not now", style: "cancel" },
+        { text: "Sign in", onPress: () => router.push("/sign-in") },
+      ]);
+      return false;
     }
+    if (!historyConsentLoaded) return false;
+    if (!historyConsent) {
+      afterConsentRef.current = then;
+      setConsentSheet(true);
+      return false;
+    }
+    return true;
+  };
 
-    if (mode === "suggestions" && !prompt.trim()) {
-      Alert.alert("Input Required", "Please tell the assistant what you are looking for.");
+  const sendRequest = (req: PendingRetry) => {
+    if (req.imageAttached && !(imageBase64 && imageMime)) {
+      Alert.alert("Reattach the photo", "Photos are never saved, so please choose or take the photo again to retry this question.");
       return;
     }
 
@@ -176,32 +233,134 @@ export default function AiMealsScreen() {
     });
     const redFlagSymptoms = Array.from(redFlagSymptomsSet);
 
-    createAssistant.mutate({
-      data: {
-        mode,
-        mealType,
-        preferences: preferences.trim(),
-        prompt: prompt.trim(),
-        safeFoods,
-        triggerFoods,
-        recentMeals,
-        recentSymptoms,
-        redFlagSymptoms,
-        gutState,
-        learningHistory,
-        ...(mode === "scan" && imageBase64 && imageMime ? { imageBase64, imageMimeType: imageMime } : {})
-      }
-    }, {
+    const payload: AiMealAssistantInput = {
+      clientRequestId: req.clientRequestId,
+      historyConsent: true,
+      ...(req.conversationId ? { conversationId: req.conversationId } : {}),
+      mode: req.mode,
+      mealType: req.mealType,
+      preferences: req.preferences,
+      prompt: req.prompt,
+      safeFoods,
+      triggerFoods,
+      recentMeals,
+      recentSymptoms,
+      redFlagSymptoms,
+      gutState: req.gutState,
+      learningHistory,
+      ...(req.imageAttached && imageBase64 && imageMime ? { imageBase64, imageMimeType: imageMime } : {})
+    };
+
+    const owner = userId;
+    setPendingRetry(req);
+    if (req.messageId) setRetryingId(req.messageId);
+    createAssistant.mutate({ data: payload }, {
       onSuccess: (data) => {
+        if (ownerRef.current !== owner) return;
+        setRetryingId(null);
+        setPendingRetry(null);
+        if (data.conversationId && data.conversationId !== activeConversationId) openConversation(data.conversationId);
         setResult(data);
+        setPrompt("");
+        setImageUri(null); setImageBase64(null); setImageMime(null);
         setFeedbackOutcome(null);
         setFeedbackNotes("");
         setFeedbackSaved(false);
+        queryClient.invalidateQueries({ queryKey: CONVERSATIONS_ROOT });
       },
-      onError: () => {
-        Alert.alert("Error", "Failed to analyze food. Please try again.");
+      onError: (e) => {
+        if (ownerRef.current !== owner) return;
+        setRetryingId(null);
+        const d = apiErrorData(e);
+        const convId = d?.conversationId ?? req.conversationId;
+        const keep: PendingRetry = { ...req, conversationId: convId ?? null, messageId: d?.userMessageId ?? req.messageId };
+        if (convId && convId !== activeConversationId) {
+          openConversation(convId); // resets local state; restore below
+          setTimeout(() => { setPendingRetry(keep); setPrompt(req.prompt); }, 0);
+        } else {
+          setPendingRetry(keep);
+        }
+        queryClient.invalidateQueries({ queryKey: CONVERSATIONS_ROOT });
+        Alert.alert("Not answered yet", errorMessage(e, "The Guide could not answer. Your question was kept so you can retry."), [
+          { text: "Later", style: "cancel" },
+          ...(req.imageAttached ? [] : [{ text: "Retry", onPress: () => sendRequest(keep) }]),
+        ]);
       }
     });
+  };
+
+  const handleGenerate = () => {
+    if (mode === "scan" && !imageBase64) {
+      Alert.alert("Image Required", "Please take or select a photo to scan.");
+      return;
+    }
+
+    if (mode === "suggestions" && !prompt.trim()) {
+      Alert.alert("Input Required", "Please tell the assistant what you are looking for.");
+      return;
+    }
+    // A saved photo question must be retried with a reattached photo, never silently as text.
+    if (pendingRetry?.imageAttached && !imageBase64) {
+      Alert.alert("Reattach the photo", "Photos are never saved. Choose or take the photo again to retry, or clear the retry to ask something new.", [
+        { text: "Later", style: "cancel" },
+        { text: "Choose photo", onPress: () => pickImage(false) },
+        ...(Platform.OS !== "web" ? [{ text: "Take photo", onPress: () => pickImage(true) }] : []),
+      ]);
+      return;
+    }
+    if (!requireAccountAndConsent(handleGenerate)) return;
+
+    const hasImage = mode === "scan" && !!imageBase64;
+    // Reuse the original clientRequestId only for the identical request (same text, same photo presence).
+    const req: PendingRetry = pendingRetry && pendingRetry.prompt === prompt.trim() && pendingRetry.imageAttached === hasImage
+      ? pendingRetry
+      : {
+          clientRequestId: Crypto.randomUUID(),
+          conversationId: activeConversationId,
+          prompt: prompt.trim(),
+          mode,
+          mealType,
+          preferences: preferences.trim(),
+          gutState,
+          imageAttached: hasImage,
+        };
+    sendRequest(req);
+  };
+
+  const retrySaved = (m: AiConversationMessage) => {
+    const r = m.metadata?.request;
+    if (!m.clientRequestId || !r) {
+      Alert.alert("Cannot retry", "This saved question is missing the details needed to retry it. Ask it again instead.");
+      return;
+    }
+    const req: PendingRetry = {
+      clientRequestId: m.clientRequestId,
+      conversationId: m.conversationId,
+      prompt: r.prompt ?? "",
+      mode: (r.mode as AiMealAssistantInputMode) ?? "suggestions",
+      mealType: (r.mealType as AiMealAssistantInputMealType) ?? "any",
+      preferences: r.preferences ?? "",
+      gutState: (r.gutState as AiMealAssistantInputGutState) ?? "unknown",
+      imageAttached: !!r.imageAttached,
+      messageId: m.id,
+    };
+    setPrompt(req.prompt);
+    setMode(req.mode);
+    setMealType(req.mealType);
+    setPreferences(req.preferences);
+    setGutState(req.gutState);
+    setPendingRetry(req);
+    if (req.imageAttached) {
+      setShortcut("check");
+      Alert.alert("Reattach the photo", "Photos are never stored. Choose or take the same photo, then press send to retry this question.", [
+        { text: "Later", style: "cancel" },
+        { text: "Choose photo", onPress: () => pickImage(false) },
+        ...(Platform.OS !== "web" ? [{ text: "Take photo", onPress: () => pickImage(true) }] : []),
+      ]);
+      return;
+    }
+    if (!requireAccountAndConsent(() => sendRequest(req))) return;
+    sendRequest(req);
   };
 
   const handleAddSuggestion = async (suggestion: AiMealSuggestion) => {
@@ -334,10 +493,10 @@ export default function AiMealsScreen() {
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Gut state & prior outcome labels</Text></View>
             </View>
 
-            <Text style={[styles.consentBoxTitle, { color: colors.text, marginTop: 16 }]}>What stays local?</Text>
+            <Text style={[styles.consentBoxTitle, { color: colors.text, marginTop: 16 }]}>Not uploaded automatically</Text>
             <View style={styles.consentList}>
-              <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Raw symptom notes</Text></View>
-              <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Feedback notes</Text></View>
+              <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Diary symptom notes</Text></View>
+              <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Local feedback notes</Text></View>
               <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Identity and credentials</Text></View>
             </View>
           </View>
@@ -391,12 +550,16 @@ export default function AiMealsScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topPad }]}>
       <View style={[styles.header, { backgroundColor: colors.background, borderBottomColor: colors.borderLight }]}>
-        <View style={styles.headerSide}>
-          {isGuideTab ? <View style={styles.headerBtn} /> : (
+        <View style={[styles.headerSide, { flexDirection: "row" }]}>
+          {!isGuideTab && (
             <TouchableOpacity onPress={() => router.back()} style={styles.headerBtn} accessibilityLabel="Go back">
               <Feather name="arrow-left" size={21} color={colors.text} />
             </TouchableOpacity>
           )}
+          <TouchableOpacity testID="assistant-history" accessibilityRole="button" accessibilityLabel="Conversation history" onPress={() => router.push("/history")} style={styles.headerBtn}>
+            <Feather name="clock" size={20} color={colors.text} />
+          </TouchableOpacity>
+          {isGuideTab && <AccountButton color={colors.text} accent={colors.leaf} />}
         </View>
         <View style={styles.headerCenter}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Happy Colon</Text>
@@ -419,6 +582,12 @@ export default function AiMealsScreen() {
                   Alert.alert("Storage Error", "Could not withdraw consent. Please try again.");
                 }
               }},
+              ...(historyConsent ? [{ text: "Stop saving conversations", onPress: async () => {
+                try {
+                  await revokeHistoryConsent();
+                  Alert.alert("Cloud history paused", "New questions will ask for consent before saving. Existing conversations stay until you delete them in History.");
+                } catch { Alert.alert("Storage Error", "Could not update consent."); }
+              }}] : []),
               { text: "Delete Learning History", style: "destructive", onPress: () => {
                 Alert.alert(
                   "Delete Learning History?",
@@ -500,6 +669,25 @@ export default function AiMealsScreen() {
                 </View>
               ) : (
                 <>
+                  {isSignedIn && activeConversationId && (
+                    <ConversationThread conversationId={activeConversationId} colors={colors} onOpenResult={(r) => { setResult(r); setFeedbackOutcome(null); setFeedbackNotes(""); setFeedbackSaved(false); }} onRetry={retrySaved} retryingId={retryingId} />
+                  )}
+                  {!isSignedIn && (
+                    <View style={[styles.inlineNotice, { backgroundColor: colors.leafLight }]}>
+                      <Feather name="lock" size={18} color={colors.leaf} />
+                      <Text style={[styles.inlineNoticeText, { color: colors.text }]}>Sign in to ask the Guide and keep private conversation history. Your Diary works without an account.</Text>
+                      <TouchableOpacity testID="assistant-signin-card" accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 40, justifyContent: "center" }}><Text style={{ color: colors.leaf, fontWeight: "800", fontSize: 13 }}>Sign in</Text></TouchableOpacity>
+                    </View>
+                  )}
+                  {pendingRetry && !createAssistant.isPending && (
+                    <View style={[styles.inlineNotice, { backgroundColor: colors.gold + "22" }]}>
+                      <Feather name={pendingRetry.imageAttached ? "image" : "rotate-cw"} size={18} color={colors.goldText} />
+                      <Text style={[styles.inlineNoticeText, { color: colors.text }]}>
+                        {pendingRetry.imageAttached && !imageBase64 ? "Reattach the photo, then send to retry this saved question." : "Ready to retry your saved question. Editing the text starts a new one."}
+                      </Text>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel retry" onPress={() => setPendingRetry(null)} style={{ minHeight: 40, justifyContent: "center" }}><Feather name="x" size={18} color={colors.textSecondary} /></TouchableOpacity>
+                    </View>
+                  )}
                   <View style={styles.bubbleRow}>
                     <View style={[styles.avatar, { backgroundColor: colors.leafLight }]}>
                       <Feather name="heart" size={15} color={colors.leaf} />
@@ -547,7 +735,7 @@ export default function AiMealsScreen() {
                     </View>
                   </View>
                   )}
-                  <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>Gemini receives your prompt, chosen photo, food names, recent meal names, numeric symptoms, urgent flags and outcome labels. Raw symptom and feedback notes stay on this device. General guidance only, not medical advice.</Text>
+                  <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>Gemini receives your prompt, chosen photo, food names, recent meal names, numeric symptoms, urgent flags and outcome labels. Diary symptom and feedback notes are not uploaded automatically, but anything you type in a question is sent and saved to your history. General guidance only, not medical advice.</Text>
                 </>
               )}
             </View>
@@ -777,10 +965,16 @@ export default function AiMealsScreen() {
 
         <View style={[styles.dock, { backgroundColor: colors.background, paddingBottom: isGuideTab ? 8 : bottomPad }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dockChips}>
+            {activeConversationId && (
+              <TouchableOpacity testID="assistant-new-conversation" accessibilityRole="button" onPress={newConversation} style={[styles.dockChip, { backgroundColor: colors.card, borderColor: colors.leaf }]}>
+                <Feather name="plus" size={13} color={colors.leaf} />
+                <Text style={[styles.dockChipText, { color: colors.leaf }]}>New conversation</Text>
+              </TouchableOpacity>
+            )}
             {result && (
               <TouchableOpacity testID="assistant-chip-new" onPress={() => setResult(null)} style={[styles.dockChip, { backgroundColor: colors.card, borderColor: colors.border }]}>
                 <Feather name="rotate-ccw" size={13} color={colors.purple} />
-                <Text style={[styles.dockChipText, { color: colors.text }]}>New question</Text>
+                <Text style={[styles.dockChipText, { color: colors.text }]}>{activeConversationId ? "Follow-up" : "New question"}</Text>
               </TouchableOpacity>
             )}
             {([
@@ -811,7 +1005,7 @@ export default function AiMealsScreen() {
                 placeholder={mode === "scan" ? "Anything about this food? (optional)" : "Ask about a food or meal..."}
                 placeholderTextColor={colors.placeholder}
                 value={prompt}
-                onChangeText={setPrompt}
+                onChangeText={(t) => { setPrompt(t); if (pendingRetry && t.trim() !== pendingRetry.prompt) setPendingRetry(null); }}
                 multiline
               />
               <TouchableOpacity testID="food-guide-submit" accessibilityLabel={mode === "scan" ? "Analyze food" : "Get recipe ideas"} disabled={createAssistant.isPending} onPress={handleGenerate} style={[styles.sendBtn, { backgroundColor: colors.purple, opacity: createAssistant.isPending ? 0.55 : 1 }]}>
@@ -821,6 +1015,19 @@ export default function AiMealsScreen() {
           )}
         </View>
       </KeyboardAvoidingView>
+      <HistoryConsentSheet
+        visible={consentSheet}
+        colors={colors}
+        onClose={() => { setConsentSheet(false); afterConsentRef.current = null; }}
+        onAccept={async () => {
+          try {
+            await grantHistoryConsent();
+            setConsentSheet(false);
+            const next = afterConsentRef.current; afterConsentRef.current = null;
+            next?.();
+          } catch { Alert.alert("Storage Error", "Could not save your consent. Please try again."); }
+        }}
+      />
     </View>
   );
 }
@@ -837,8 +1044,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  headerSide: { width: 86 },
-  headerActions: { width: 86, flexDirection: "row", alignItems: "center" },
+  headerSide: { width: 126 },
+  headerActions: { width: 126, flexDirection: "row", alignItems: "center" },
   headerCenter: { flex: 1, alignItems: "center" },
   headerSub: { fontSize: 10, fontWeight: "700" as const, letterSpacing: 0.6, marginTop: 1 },
   bubbleRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginTop: 10 },

@@ -6,6 +6,12 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./aiConversation";
+export * from "./aiConversationMessage";
+export * from "./aiConversationMessageMetadata";
+export * from "./aiConversationMessageRole";
+export * from "./aiConversationMessageStatus";
+export * from "./aiConversationStatus";
 export * from "./aiMealAssistantInput";
 export * from "./aiMealAssistantInputGutState";
 export * from "./aiMealAssistantInputImageMimeType";
@@ -23,4 +29,11 @@ export * from "./aiMealEvidenceStage";
 export * from "./aiMealSuggestion";
 export * from "./aiMealSuggestionMealType";
 export * from "./errorResponse";
+export * from "./getAiConversation200";
+export * from "./getAiConversationParams";
 export * from "./healthStatus";
+export * from "./listAiConversations200";
+export * from "./listAiConversationsParams";
+export * from "./updateAiConversationStatus200";
+export * from "./updateAiConversationStatusBody";
+export * from "./updateAiConversationStatusBodyStatus";

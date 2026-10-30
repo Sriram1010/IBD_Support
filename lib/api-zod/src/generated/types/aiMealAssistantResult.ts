@@ -13,6 +13,9 @@ import type { AiMealEvidence } from "./aiMealEvidence";
 import type { AiMealSuggestion } from "./aiMealSuggestion";
 
 export interface AiMealAssistantResult {
+  conversationId?: string;
+  userMessageId?: string;
+  assistantMessageId?: string;
   headline: string;
   overview: string;
   personalFitLevel: AiMealAssistantResultPersonalFitLevel;

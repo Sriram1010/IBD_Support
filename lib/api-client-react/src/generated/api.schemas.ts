@@ -5,6 +5,164 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type AiConversationStatus =
+  (typeof AiConversationStatus)[keyof typeof AiConversationStatus];
+
+export const AiConversationStatus = {
+  ACTIVE: "ACTIVE",
+  ARCHIVED: "ARCHIVED",
+} as const;
+
+export interface AiConversation {
+  id: string;
+  title: string;
+  status: AiConversationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type AiConversationMessageRole =
+  (typeof AiConversationMessageRole)[keyof typeof AiConversationMessageRole];
+
+export const AiConversationMessageRole = {
+  USER: "USER",
+  ASSISTANT: "ASSISTANT",
+} as const;
+
+export type AiConversationMessageStatus =
+  (typeof AiConversationMessageStatus)[keyof typeof AiConversationMessageStatus];
+
+export const AiConversationMessageStatus = {
+  PENDING: "PENDING",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED",
+} as const;
+
+export type AiMealAssistantResultPersonalFitLevel =
+  (typeof AiMealAssistantResultPersonalFitLevel)[keyof typeof AiMealAssistantResultPersonalFitLevel];
+
+export const AiMealAssistantResultPersonalFitLevel = {
+  good_fit: "good_fit",
+  use_caution: "use_caution",
+  high_caution: "high_caution",
+  unclear: "unclear",
+} as const;
+
+export type AiMealAssistantResultConfidence =
+  (typeof AiMealAssistantResultConfidence)[keyof typeof AiMealAssistantResultConfidence];
+
+export const AiMealAssistantResultConfidence = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+} as const;
+
+export type AiMealAssistantResultGuidanceAction =
+  (typeof AiMealAssistantResultGuidanceAction)[keyof typeof AiMealAssistantResultGuidanceAction];
+
+export const AiMealAssistantResultGuidanceAction = {
+  eat: "eat",
+  limit: "limit",
+  swap: "swap",
+  avoid: "avoid",
+  observe: "observe",
+  seek_care: "seek_care",
+} as const;
+
+export type AiMealEvidenceStage =
+  (typeof AiMealEvidenceStage)[keyof typeof AiMealEvidenceStage];
+
+export const AiMealEvidenceStage = {
+  captured: "captured",
+  pattern: "pattern",
+  personal: "personal",
+  current: "current",
+} as const;
+
+export type AiMealEvidenceSignal =
+  (typeof AiMealEvidenceSignal)[keyof typeof AiMealEvidenceSignal];
+
+export const AiMealEvidenceSignal = {
+  support: "support",
+  caution: "caution",
+  unknown: "unknown",
+} as const;
+
+export interface AiMealEvidence {
+  stage: AiMealEvidenceStage;
+  signal: AiMealEvidenceSignal;
+  title: string;
+  detail: string;
+}
+
+export interface AiMealContextUsed {
+  safeFoods: number;
+  triggerFoods: number;
+  recentMeals: number;
+  symptomCheckIns: number;
+  learningEvents: number;
+}
+
+export type AiMealSuggestionMealType =
+  (typeof AiMealSuggestionMealType)[keyof typeof AiMealSuggestionMealType];
+
+export const AiMealSuggestionMealType = {
+  breakfast: "breakfast",
+  lunch: "lunch",
+  dinner: "dinner",
+  snack: "snack",
+} as const;
+
+export interface AiMealSuggestion {
+  title: string;
+  mealType: AiMealSuggestionMealType;
+  description: string;
+  ingredients: string[];
+  preparation: string;
+  rationale: string;
+}
+
+export interface AiMealAssistantResult {
+  conversationId?: string;
+  userMessageId?: string;
+  assistantMessageId?: string;
+  headline: string;
+  overview: string;
+  personalFitLevel: AiMealAssistantResultPersonalFitLevel;
+  confidence: AiMealAssistantResultConfidence;
+  guidanceAction: AiMealAssistantResultGuidanceAction;
+  guidanceSummary: string;
+  evidence: AiMealEvidence[];
+  contextUsed: AiMealContextUsed;
+  detectedFoods: string[];
+  considerations: string[];
+  suggestions: AiMealSuggestion[];
+  swaps: string[];
+  watchFor: string[];
+  learningPrompt: string;
+  disclaimer: string;
+}
+
+export type AiConversationMessageMetadata = {
+  result?: AiMealAssistantResult;
+  [key: string]: unknown;
+};
+
+export interface AiConversationMessage {
+  id: string;
+  conversationId: string;
+  role: AiConversationMessageRole;
+  content: string;
+  /** @minimum 1 */
+  sequence: number;
+  status: AiConversationMessageStatus;
+  createdAt: string;
+  clientRequestId: string | null;
+  modelName: string | null;
+  error: string | null;
+  metadata: AiConversationMessageMetadata;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -62,6 +220,10 @@ export const AiMealAssistantInputImageMimeType = {
 } as const;
 
 export interface AiMealAssistantInput {
+  clientRequestId: string;
+  conversationId?: string;
+  /** Explicit consent to cloud conversation storage and relevant historical context. */
+  historyConsent: boolean;
   mode: AiMealAssistantInputMode;
   mealType: AiMealAssistantInputMealType;
   /** @maxLength 1000 */
@@ -89,108 +251,54 @@ export interface AiMealAssistantInput {
   imageMimeType?: AiMealAssistantInputImageMimeType;
 }
 
-export type AiMealEvidenceStage =
-  (typeof AiMealEvidenceStage)[keyof typeof AiMealEvidenceStage];
-
-export const AiMealEvidenceStage = {
-  captured: "captured",
-  pattern: "pattern",
-  personal: "personal",
-  current: "current",
-} as const;
-
-export type AiMealEvidenceSignal =
-  (typeof AiMealEvidenceSignal)[keyof typeof AiMealEvidenceSignal];
-
-export const AiMealEvidenceSignal = {
-  support: "support",
-  caution: "caution",
-  unknown: "unknown",
-} as const;
-
-export interface AiMealEvidence {
-  stage: AiMealEvidenceStage;
-  signal: AiMealEvidenceSignal;
-  title: string;
-  detail: string;
-}
-
-export interface AiMealContextUsed {
-  safeFoods: number;
-  triggerFoods: number;
-  recentMeals: number;
-  symptomCheckIns: number;
-  learningEvents: number;
-}
-
-export type AiMealSuggestionMealType =
-  (typeof AiMealSuggestionMealType)[keyof typeof AiMealSuggestionMealType];
-
-export const AiMealSuggestionMealType = {
-  breakfast: "breakfast",
-  lunch: "lunch",
-  dinner: "dinner",
-  snack: "snack",
-} as const;
-
-export interface AiMealSuggestion {
-  title: string;
-  mealType: AiMealSuggestionMealType;
-  description: string;
-  ingredients: string[];
-  preparation: string;
-  rationale: string;
-}
-
-export type AiMealAssistantResultPersonalFitLevel =
-  (typeof AiMealAssistantResultPersonalFitLevel)[keyof typeof AiMealAssistantResultPersonalFitLevel];
-
-export const AiMealAssistantResultPersonalFitLevel = {
-  good_fit: "good_fit",
-  use_caution: "use_caution",
-  high_caution: "high_caution",
-  unclear: "unclear",
-} as const;
-
-export type AiMealAssistantResultConfidence =
-  (typeof AiMealAssistantResultConfidence)[keyof typeof AiMealAssistantResultConfidence];
-
-export const AiMealAssistantResultConfidence = {
-  low: "low",
-  medium: "medium",
-  high: "high",
-} as const;
-
-export type AiMealAssistantResultGuidanceAction =
-  (typeof AiMealAssistantResultGuidanceAction)[keyof typeof AiMealAssistantResultGuidanceAction];
-
-export const AiMealAssistantResultGuidanceAction = {
-  eat: "eat",
-  limit: "limit",
-  swap: "swap",
-  avoid: "avoid",
-  observe: "observe",
-  seek_care: "seek_care",
-} as const;
-
-export interface AiMealAssistantResult {
-  headline: string;
-  overview: string;
-  personalFitLevel: AiMealAssistantResultPersonalFitLevel;
-  confidence: AiMealAssistantResultConfidence;
-  guidanceAction: AiMealAssistantResultGuidanceAction;
-  guidanceSummary: string;
-  evidence: AiMealEvidence[];
-  contextUsed: AiMealContextUsed;
-  detectedFoods: string[];
-  considerations: string[];
-  suggestions: AiMealSuggestion[];
-  swaps: string[];
-  watchFor: string[];
-  learningPrompt: string;
-  disclaimer: string;
-}
-
 export interface ErrorResponse {
   error: string;
 }
+
+export type ListAiConversationsParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  cursor?: string;
+};
+
+export type ListAiConversations200 = {
+  conversations: AiConversation[];
+  nextCursor: string | null;
+};
+
+export type GetAiConversationParams = {
+  /**
+   * @minimum 1
+   * @maximum 100
+   */
+  limit?: number;
+  /**
+   * @minimum 1
+   */
+  beforeSequence?: number;
+};
+
+export type GetAiConversation200 = {
+  conversation: AiConversation;
+  messages: AiConversationMessage[];
+  nextBeforeSequence: number | null;
+};
+
+export type UpdateAiConversationStatusBodyStatus =
+  (typeof UpdateAiConversationStatusBodyStatus)[keyof typeof UpdateAiConversationStatusBodyStatus];
+
+export const UpdateAiConversationStatusBodyStatus = {
+  ACTIVE: "ACTIVE",
+  ARCHIVED: "ARCHIVED",
+} as const;
+
+export type UpdateAiConversationStatusBody = {
+  status: UpdateAiConversationStatusBodyStatus;
+};
+
+export type UpdateAiConversationStatus200 = {
+  conversation: AiConversation;
+};

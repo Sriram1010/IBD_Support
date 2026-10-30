@@ -20,7 +20,13 @@ import type {
   AiMealAssistantInput,
   AiMealAssistantResult,
   ErrorResponse,
+  GetAiConversation200,
+  GetAiConversationParams,
   HealthStatus,
+  ListAiConversations200,
+  ListAiConversationsParams,
+  UpdateAiConversationStatus200,
+  UpdateAiConversationStatusBody,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -193,4 +199,395 @@ export const useCreateAiMealAssistant = <
   TContext
 > => {
   return useMutation(getCreateAiMealAssistantMutationOptions(options));
+};
+
+/**
+ * @summary List only the signed-in user's conversations
+ */
+export const getListAiConversationsUrl = (
+  params?: ListAiConversationsParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/ai/conversations?${stringifiedParams}`
+    : `/api/ai/conversations`;
+};
+
+export const listAiConversations = async (
+  params?: ListAiConversationsParams,
+  options?: RequestInit,
+): Promise<ListAiConversations200> => {
+  return customFetch<ListAiConversations200>(
+    getListAiConversationsUrl(params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListAiConversationsQueryKey = (
+  params?: ListAiConversationsParams,
+) => {
+  return [`/api/ai/conversations`, ...(params ? [params] : [])] as const;
+};
+
+export const getListAiConversationsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAiConversations>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListAiConversationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAiConversations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListAiConversationsQueryKey(params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAiConversations>>
+  > = ({ signal }) =>
+    listAiConversations(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAiConversations>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListAiConversationsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAiConversations>>
+>;
+export type ListAiConversationsQueryError = ErrorType<void>;
+
+/**
+ * @summary List only the signed-in user's conversations
+ */
+
+export function useListAiConversations<
+  TData = Awaited<ReturnType<typeof listAiConversations>>,
+  TError = ErrorType<void>,
+>(
+  params?: ListAiConversationsParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listAiConversations>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListAiConversationsQueryOptions(params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Read an owned conversation and a chronological page of messages
+ */
+export const getGetAiConversationUrl = (
+  id: string,
+  params?: GetAiConversationParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/ai/conversations/${id}?${stringifiedParams}`
+    : `/api/ai/conversations/${id}`;
+};
+
+export const getAiConversation = async (
+  id: string,
+  params?: GetAiConversationParams,
+  options?: RequestInit,
+): Promise<GetAiConversation200> => {
+  return customFetch<GetAiConversation200>(
+    getGetAiConversationUrl(id, params),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetAiConversationQueryKey = (
+  id: string,
+  params?: GetAiConversationParams,
+) => {
+  return [`/api/ai/conversations/${id}`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetAiConversationQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAiConversation>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  params?: GetAiConversationParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAiConversation>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetAiConversationQueryKey(id, params);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAiConversation>>
+  > = ({ signal }) =>
+    getAiConversation(id, params, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!id,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAiConversation>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetAiConversationQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAiConversation>>
+>;
+export type GetAiConversationQueryError = ErrorType<void>;
+
+/**
+ * @summary Read an owned conversation and a chronological page of messages
+ */
+
+export function useGetAiConversation<
+  TData = Awaited<ReturnType<typeof getAiConversation>>,
+  TError = ErrorType<void>,
+>(
+  id: string,
+  params?: GetAiConversationParams,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getAiConversation>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetAiConversationQueryOptions(id, params, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Archive or restore an owned conversation
+ */
+export const getUpdateAiConversationStatusUrl = (id: string) => {
+  return `/api/ai/conversations/${id}`;
+};
+
+export const updateAiConversationStatus = async (
+  id: string,
+  updateAiConversationStatusBody: UpdateAiConversationStatusBody,
+  options?: RequestInit,
+): Promise<UpdateAiConversationStatus200> => {
+  return customFetch<UpdateAiConversationStatus200>(
+    getUpdateAiConversationStatusUrl(id),
+    {
+      ...options,
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(updateAiConversationStatusBody),
+    },
+  );
+};
+
+export const getUpdateAiConversationStatusMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAiConversationStatus>>,
+    TError,
+    { id: string; data: BodyType<UpdateAiConversationStatusBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateAiConversationStatus>>,
+  TError,
+  { id: string; data: BodyType<UpdateAiConversationStatusBody> },
+  TContext
+> => {
+  const mutationKey = ["updateAiConversationStatus"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateAiConversationStatus>>,
+    { id: string; data: BodyType<UpdateAiConversationStatusBody> }
+  > = (props) => {
+    const { id, data } = props ?? {};
+
+    return updateAiConversationStatus(id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateAiConversationStatusMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateAiConversationStatus>>
+>;
+export type UpdateAiConversationStatusMutationBody =
+  BodyType<UpdateAiConversationStatusBody>;
+export type UpdateAiConversationStatusMutationError = ErrorType<void>;
+
+/**
+ * @summary Archive or restore an owned conversation
+ */
+export const useUpdateAiConversationStatus = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAiConversationStatus>>,
+    TError,
+    { id: string; data: BodyType<UpdateAiConversationStatusBody> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateAiConversationStatus>>,
+  TError,
+  { id: string; data: BodyType<UpdateAiConversationStatusBody> },
+  TContext
+> => {
+  return useMutation(getUpdateAiConversationStatusMutationOptions(options));
+};
+
+/**
+ * @summary Permanently delete an owned conversation, messages and summary
+ */
+export const getDeleteAiConversationUrl = (id: string) => {
+  return `/api/ai/conversations/${id}`;
+};
+
+export const deleteAiConversation = async (
+  id: string,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteAiConversationUrl(id), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteAiConversationMutationOptions = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAiConversation>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteAiConversation>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  const mutationKey = ["deleteAiConversation"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteAiConversation>>,
+    { id: string }
+  > = (props) => {
+    const { id } = props ?? {};
+
+    return deleteAiConversation(id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteAiConversationMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteAiConversation>>
+>;
+
+export type DeleteAiConversationMutationError = ErrorType<void>;
+
+/**
+ * @summary Permanently delete an owned conversation, messages and summary
+ */
+export const useDeleteAiConversation = <
+  TError = ErrorType<void>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteAiConversation>>,
+    TError,
+    { id: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteAiConversation>>,
+  TError,
+  { id: string },
+  TContext
+> => {
+  return useMutation(getDeleteAiConversationMutationOptions(options));
 };

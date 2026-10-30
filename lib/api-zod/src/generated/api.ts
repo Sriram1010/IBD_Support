@@ -48,6 +48,13 @@ export const createAiMealAssistantBodyLearningHistoryMax = 20;
 export const createAiMealAssistantBodyImageBase64Max = 11184812;
 
 export const CreateAiMealAssistantBody = zod.object({
+  clientRequestId: zod.string().uuid(),
+  conversationId: zod.string().uuid().optional(),
+  historyConsent: zod
+    .boolean()
+    .describe(
+      "Explicit consent to cloud conversation storage and relevant historical context.",
+    ),
   mode: zod.enum(["suggestions", "scan"]),
   mealType: zod.enum(["breakfast", "lunch", "dinner", "snack", "any"]),
   preferences: zod.string().max(createAiMealAssistantBodyPreferencesMax),
@@ -92,6 +99,9 @@ export const CreateAiMealAssistantBody = zod.object({
 });
 
 export const CreateAiMealAssistantResponse = zod.object({
+  conversationId: zod.string().uuid().optional(),
+  userMessageId: zod.string().uuid().optional(),
+  assistantMessageId: zod.string().uuid().optional(),
   headline: zod.string(),
   overview: zod.string(),
   personalFitLevel: zod.enum([
@@ -141,4 +151,162 @@ export const CreateAiMealAssistantResponse = zod.object({
   watchFor: zod.array(zod.string()),
   learningPrompt: zod.string(),
   disclaimer: zod.string(),
+});
+
+/**
+ * @summary List only the signed-in user's conversations
+ */
+export const listAiConversationsQueryLimitDefault = 20;
+export const listAiConversationsQueryLimitMax = 100;
+
+export const ListAiConversationsQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(listAiConversationsQueryLimitMax)
+    .default(listAiConversationsQueryLimitDefault),
+  cursor: zod.coerce.string().optional(),
+});
+
+export const ListAiConversationsResponse = zod.object({
+  conversations: zod.array(
+    zod.object({
+      id: zod.string().uuid(),
+      title: zod.string(),
+      status: zod.enum(["ACTIVE", "ARCHIVED"]),
+      createdAt: zod.coerce.date(),
+      updatedAt: zod.coerce.date(),
+    }),
+  ),
+  nextCursor: zod.string().nullable(),
+});
+
+/**
+ * @summary Read an owned conversation and a chronological page of messages
+ */
+export const GetAiConversationParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const getAiConversationQueryLimitDefault = 100;
+export const getAiConversationQueryLimitMax = 100;
+
+export const GetAiConversationQueryParams = zod.object({
+  limit: zod.coerce
+    .number()
+    .min(1)
+    .max(getAiConversationQueryLimitMax)
+    .default(getAiConversationQueryLimitDefault),
+  beforeSequence: zod.coerce.number().min(1).optional(),
+});
+
+export const GetAiConversationResponse = zod.object({
+  conversation: zod.object({
+    id: zod.string().uuid(),
+    title: zod.string(),
+    status: zod.enum(["ACTIVE", "ARCHIVED"]),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+  messages: zod.array(
+    zod.object({
+      id: zod.string().uuid(),
+      conversationId: zod.string().uuid(),
+      role: zod.enum(["USER", "ASSISTANT"]),
+      content: zod.string(),
+      sequence: zod.number().min(1),
+      status: zod.enum(["PENDING", "COMPLETED", "FAILED"]),
+      createdAt: zod.coerce.date(),
+      clientRequestId: zod.string().uuid().nullable(),
+      modelName: zod.string().nullable(),
+      error: zod.string().nullable(),
+      metadata: zod.object({
+        result: zod
+          .object({
+            conversationId: zod.string().uuid().optional(),
+            userMessageId: zod.string().uuid().optional(),
+            assistantMessageId: zod.string().uuid().optional(),
+            headline: zod.string(),
+            overview: zod.string(),
+            personalFitLevel: zod.enum([
+              "good_fit",
+              "use_caution",
+              "high_caution",
+              "unclear",
+            ]),
+            confidence: zod.enum(["low", "medium", "high"]),
+            guidanceAction: zod.enum([
+              "eat",
+              "limit",
+              "swap",
+              "avoid",
+              "observe",
+              "seek_care",
+            ]),
+            guidanceSummary: zod.string(),
+            evidence: zod.array(
+              zod.object({
+                stage: zod.enum(["captured", "pattern", "personal", "current"]),
+                signal: zod.enum(["support", "caution", "unknown"]),
+                title: zod.string(),
+                detail: zod.string(),
+              }),
+            ),
+            contextUsed: zod.object({
+              safeFoods: zod.number(),
+              triggerFoods: zod.number(),
+              recentMeals: zod.number(),
+              symptomCheckIns: zod.number(),
+              learningEvents: zod.number(),
+            }),
+            detectedFoods: zod.array(zod.string()),
+            considerations: zod.array(zod.string()),
+            suggestions: zod.array(
+              zod.object({
+                title: zod.string(),
+                mealType: zod.enum(["breakfast", "lunch", "dinner", "snack"]),
+                description: zod.string(),
+                ingredients: zod.array(zod.string()),
+                preparation: zod.string(),
+                rationale: zod.string(),
+              }),
+            ),
+            swaps: zod.array(zod.string()),
+            watchFor: zod.array(zod.string()),
+            learningPrompt: zod.string(),
+            disclaimer: zod.string(),
+          })
+          .optional(),
+      }),
+    }),
+  ),
+  nextBeforeSequence: zod.number().nullable(),
+});
+
+/**
+ * @summary Archive or restore an owned conversation
+ */
+export const UpdateAiConversationStatusParams = zod.object({
+  id: zod.coerce.string().uuid(),
+});
+
+export const UpdateAiConversationStatusBody = zod.object({
+  status: zod.enum(["ACTIVE", "ARCHIVED"]),
+});
+
+export const UpdateAiConversationStatusResponse = zod.object({
+  conversation: zod.object({
+    id: zod.string().uuid(),
+    title: zod.string(),
+    status: zod.enum(["ACTIVE", "ARCHIVED"]),
+    createdAt: zod.coerce.date(),
+    updatedAt: zod.coerce.date(),
+  }),
+});
+
+/**
+ * @summary Permanently delete an owned conversation, messages and summary
+ */
+export const DeleteAiConversationParams = zod.object({
+  id: zod.coerce.string().uuid(),
 });

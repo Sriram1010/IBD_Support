@@ -12,6 +12,10 @@ import type { AiMealAssistantInputMode } from "./aiMealAssistantInputMode";
 import type { AiMealAssistantInputRedFlagSymptomsItem } from "./aiMealAssistantInputRedFlagSymptomsItem";
 
 export interface AiMealAssistantInput {
+  clientRequestId: string;
+  conversationId?: string;
+  /** Explicit consent to cloud conversation storage and relevant historical context. */
+  historyConsent: boolean;
   mode: AiMealAssistantInputMode;
   mealType: AiMealAssistantInputMealType;
   /** @maxLength 1000 */

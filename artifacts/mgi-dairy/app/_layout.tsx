@@ -15,11 +15,16 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AppProvider } from "@/context/AppContext";
+import { GuideSessionProvider } from "@/context/GuideSessionContext";
+import { ClerkProvider, ClerkLoaded } from "@clerk/expo";
+import { tokenCache } from "@clerk/expo/token-cache";
 import { setBaseUrl } from "@workspace/api-client-react";
 
-if (process.env.EXPO_PUBLIC_DOMAIN) {
-  setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN}`);
-}
+const domain = process.env.EXPO_PUBLIC_DOMAIN;
+if (domain) setBaseUrl(`https://${domain}`);
+
+const publishableKey = process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY!;
+const proxyUrl = process.env.EXPO_PUBLIC_CLERK_PROXY_URL || undefined;
 
 SplashScreen.preventAutoHideAsync();
 
@@ -32,6 +37,8 @@ function RootLayoutNav() {
       <Stack.Screen name="image-viewer" options={{ presentation: "fullScreenModal", headerShown: false }} />
       <Stack.Screen name="profile" options={{ presentation: "modal", headerShown: false }} />
       <Stack.Screen name="ai-meals" options={{ presentation: "modal", headerShown: false }} />
+      <Stack.Screen name="history" options={{ presentation: "modal", headerShown: false }} />
+      <Stack.Screen name="(auth)" options={{ presentation: "modal", headerShown: false }} />
     </Stack>
   );
 }
@@ -55,7 +62,10 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ErrorBoundary>
+        <ClerkProvider publishableKey={publishableKey} tokenCache={tokenCache} proxyUrl={proxyUrl}>
+          <ClerkLoaded>
         <QueryClientProvider client={queryClient}>
+          <GuideSessionProvider>
           <AppProvider>
             <GestureHandlerRootView>
               <KeyboardProvider>
@@ -63,7 +73,10 @@ export default function RootLayout() {
               </KeyboardProvider>
             </GestureHandlerRootView>
           </AppProvider>
+          </GuideSessionProvider>
         </QueryClientProvider>
+          </ClerkLoaded>
+        </ClerkProvider>
       </ErrorBoundary>
     </SafeAreaProvider>
   );

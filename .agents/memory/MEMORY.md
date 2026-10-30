@@ -4,3 +4,5 @@
 - [Diary entry interaction](diary-entry-interaction.md) — use bottom sheets for daily tile details, not inline expansion; Diary bowel logs must stay in sync with Calendar.
 - [Expo React catalog alignment](expo-react-catalog.md) — match the workspace React catalog to Expo's SDK pin to avoid duplicate React instances in native modules.
 - [Expo Router tab visibility](expo-router-tab-visibility.md) — SDK 58 redirects away from navigation-hidden tabs; hide only the bar item for secondary records.
+- [Private Guide history](private-guide-history.md) — cloud conversation memory is separate from local Diary storage; preserve the existing privacy scope.
+- [Drizzle push validation](drizzle-push-validation.md) — a zero command exit may hide partially applied constraints; verify the database schema.
