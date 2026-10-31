@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -111,14 +110,13 @@ function NutritionBadge({ label, value, unit, color }: { label: string; value: n
 }
 
 export default function DiaryScreen() {
-  const router = useRouter();
   const colorScheme = useColorScheme();
   const colors = colorScheme === "dark" ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
   const today = useDateString();
 
   const {
-    meals, waterEntries, sleepLogs, weightLogs, bowelLogs, symptomLogs, aiLearningEvents, isLoading,
+    meals, waterEntries, sleepLogs, weightLogs, bowelLogs,
     addMeal, updateMeal, deleteMeal,
     addWaterEntry, deleteWaterEntry, updateWaterEntry,
     addSleepLog, updateSleepLog,
@@ -139,8 +137,6 @@ export default function DiaryScreen() {
   const todayExercise = useMemo(() => getTodayExercise(today), [getTodayExercise, today]);
   const todayWeight = useMemo(() => getWeightEntry(today), [getWeightEntry, today]);
   const todayBowel = useMemo(() => bowelLogs.find((entry) => entry.date === today), [bowelLogs, today]);
-  const todaySymptoms = useMemo(() => symptomLogs.find((s) => s.date === today), [symptomLogs, today]);
-  const todayReflections = useMemo(() => aiLearningEvents.filter((e) => e.date === today).length, [aiLearningEvents, today]);
 
   const todayNutrition = useMemo(() => {
     return todayMeals.reduce((acc, m) => ({
@@ -517,43 +513,6 @@ export default function DiaryScreen() {
             <Text style={[styles.introTitle, { color: colors.text }]}>A little clarity,{"\n"}one day at a time.</Text>
             <Text style={[styles.introCopy, { color: colors.textSecondary }]}>Your meals and daily notes, together in one place.</Text>
           </View>
-
-          <View style={[styles.overview, { backgroundColor: colors.leafLight, borderColor: colors.border }]}>
-            <View style={styles.overviewHeading}>
-              <View style={[styles.overviewSymbol, { backgroundColor: colors.surface }]}><Feather name="activity" size={17} color={colors.leaf} /></View>
-              <Text style={[styles.overviewTitle, { color: colors.text }]}>Today, at a glance</Text>
-            </View>
-            {isLoading ? (
-              <View style={[styles.skeleton, { backgroundColor: colors.border }]} />
-            ) : (
-              <>
-                <View style={styles.overviewMetrics}>
-                  <View style={styles.metric}><Text style={[styles.metricValue, { color: colors.text }]}>{todayMeals.length}</Text><Text style={[styles.metricLabel, { color: colors.textSecondary }]}>meals</Text></View>
-                  <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-                  <View style={styles.metric}><Text style={[styles.metricValue, { color: colors.text }]}>{todayWaterTotal ? `${todayWaterTotal} ml` : "—"}</Text><Text style={[styles.metricLabel, { color: colors.textSecondary }]}>water</Text></View>
-                  <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
-                  <View style={styles.metric}><Text style={[styles.metricValue, { color: colors.text }]}>{todaySymptoms || todayReflections ? `${(todaySymptoms ? 1 : 0) + todayReflections}` : "—"}</Text><Text style={[styles.metricLabel, { color: colors.textSecondary }]}>reactions</Text></View>
-                </View>
-                <Text style={[styles.overviewNote, { color: colors.textSecondary }]}>
-                  {todayMeals.length || todayWaterTotal || todaySymptoms || todayReflections
-                    ? "Only what you’ve recorded. Patterns take time to emerge."
-                    : "Nothing logged yet. Start with a meal or a small daily note."}
-                </Text>
-              </>
-            )}
-          </View>
-
-          <TouchableOpacity testID="open-food-guide" onPress={() => router.push("/")} style={[styles.guideBanner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={[styles.guideIllustration, { backgroundColor: colors.leafLight }]}>
-              <Feather name="compass" size={25} color={colors.leaf} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.guideEyebrow, { color: colors.leaf }]}>EXPLORE YOUR PATTERNS</Text>
-              <Text style={[styles.guideTitle, { color: colors.text }]}>Food Guide</Text>
-              <Text style={[styles.guideDescription, { color: colors.textSecondary }]}>Gentle guidance from what you’ve logged.</Text>
-            </View>
-            <Feather name="arrow-up-right" size={19} color={colors.leaf} />
-          </TouchableOpacity>
 
           <View style={styles.entriesHeading}><Text style={[styles.smallHeading, { color: colors.textSecondary }]}>YOUR DAILY ENTRIES</Text><Text style={[styles.entriesDate, { color: colors.textSecondary }]}>TODAY</Text></View>
 
@@ -1340,23 +1299,7 @@ const styles = StyleSheet.create({
   intro: { paddingTop: 23, paddingBottom: 20 },
   introTitle: { fontSize: 29, lineHeight: 34, fontWeight: "600", letterSpacing: -1.15 },
   introCopy: { fontSize: 13, lineHeight: 19, marginTop: 8 },
-  overview: { borderRadius: 18, borderWidth: 1, paddingHorizontal: 17, paddingTop: 16, paddingBottom: 14 },
-  overviewHeading: { flexDirection: "row", alignItems: "center", gap: 9 },
-  overviewSymbol: { width: 29, height: 29, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  overviewTitle: { fontSize: 14, fontWeight: "600" },
-  overviewMetrics: { flexDirection: "row", alignItems: "center", marginTop: 16, marginBottom: 13 },
-  metric: { flex: 1, alignItems: "center" },
-  metricValue: { fontSize: 20, fontWeight: "700", letterSpacing: -0.6 },
-  metricLabel: { fontSize: 11, marginTop: 3 },
-  metricDivider: { height: 27, width: 1 },
-  overviewNote: { fontSize: 11, lineHeight: 16, textAlign: "center" },
-  skeleton: { height: 64, borderRadius: 9, marginTop: 15, opacity: 0.45 },
   smallHeading: { fontSize: 10, fontWeight: "700", letterSpacing: 1.45 },
-  guideBanner: { borderWidth: 1, borderRadius: 17, flexDirection: "row", alignItems: "center", padding: 12, gap: 12, marginTop: 18 },
-  guideIllustration: { width: 58, height: 60, borderRadius: 13, alignItems: "center", justifyContent: "center" },
-  guideEyebrow: { fontSize: 9, fontWeight: "700", letterSpacing: 1.1 },
-  guideTitle: { fontSize: 17, fontWeight: "700", marginTop: 2 },
-  guideDescription: { fontSize: 11, marginTop: 3, lineHeight: 15 },
   entriesHeading: { flexDirection: "row", justifyContent: "space-between", marginTop: 29, marginBottom: 9 },
   entriesDate: { fontSize: 10, letterSpacing: 1 },
   entryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
