@@ -509,11 +509,6 @@ export default function DiaryScreen() {
         </View>
 
         <AutoHideScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: bottomPad }} keyboardShouldPersistTaps="handled">
-          <View style={styles.intro}>
-            <Text style={[styles.introTitle, { color: colors.text }]}>A little clarity,{"\n"}one day at a time.</Text>
-            <Text style={[styles.introCopy, { color: colors.textSecondary }]}>Your meals and daily notes, together in one place.</Text>
-          </View>
-
           <View style={styles.entriesHeading}><Text style={[styles.smallHeading, { color: colors.textSecondary }]}>YOUR DAILY ENTRIES</Text><Text style={[styles.entriesDate, { color: colors.textSecondary }]}>TODAY</Text></View>
 
           <View style={styles.entryGrid}>
@@ -1296,9 +1291,6 @@ const styles = StyleSheet.create({
   brandLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1.7, marginBottom: 5 },
   headerTitle: { fontSize: 25, fontWeight: "700" as const, letterSpacing: -0.6 },
   headerDate: { fontSize: 12, marginTop: 4 },
-  intro: { paddingTop: 23, paddingBottom: 20 },
-  introTitle: { fontSize: 29, lineHeight: 34, fontWeight: "600", letterSpacing: -1.15 },
-  introCopy: { fontSize: 13, lineHeight: 19, marginTop: 8 },
   smallHeading: { fontSize: 10, fontWeight: "700", letterSpacing: 1.45 },
   entriesHeading: { flexDirection: "row", justifyContent: "space-between", marginTop: 29, marginBottom: 9 },
   entriesDate: { fontSize: 10, letterSpacing: 1 },
