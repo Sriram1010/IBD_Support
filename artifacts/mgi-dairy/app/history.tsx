@@ -24,6 +24,7 @@ export default function HistoryScreen() {
   const { isSignedIn } = useAuth();
   const { activeConversationId, openConversation, newConversation } = useGuideSession();
   const [filter, setFilter] = useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
+  const [actionId, setActionId] = useState<string | null>(null);
   const list = useConversationList();
   const setStatus = useSetConversationStatus();
   const del = useDeleteConversation();
@@ -41,14 +42,21 @@ export default function HistoryScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace("/"));
 
-  const confirmDelete = (c: AiConversation) =>
-    Alert.alert("Delete permanently?", `"${c.title || "Untitled"}" and every message in it will be erased from the cloud. This cannot be undone.`, [
+  const confirmDelete = (c: AiConversation) => {
+    const erase = () => del.mutate(c.id, {
+      onSuccess: () => { setActionId(null); if (activeConversationId === c.id) newConversation(); },
+      onError: (e) => Alert.alert("Could not delete", errorMessage(e, "Please try again.")),
+    });
+    const warning = `"${c.title || "Untitled"}" and every message in it will be erased from the cloud. This cannot be undone.`;
+    if (Platform.OS === "web") {
+      if (window.confirm(`Delete permanently?\n${warning}`)) erase();
+      return;
+    }
+    Alert.alert("Delete permanently?", warning, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => del.mutate(c.id, {
-        onSuccess: () => { if (activeConversationId === c.id) newConversation(); },
-        onError: (e) => Alert.alert("Could not delete", errorMessage(e, "Please try again.")),
-      }) },
+      { text: "Delete", style: "destructive", onPress: erase },
     ]);
+  };
 
   const actions = (c: AiConversation) =>
     Alert.alert(c.title || "Conversation", undefined, [
@@ -140,7 +148,17 @@ export default function HistoryScreen() {
                   <Text style={[s.rowMeta, { color: colors.textSecondary }]}>{active ? "Open now · " : ""}{relDate(c.updatedAt)}</Text>
                 </View>
               </TouchableOpacity>
-              <TouchableOpacity testID={`history-actions-${c.id}`} accessibilityRole="button" accessibilityLabel="Conversation actions" onPress={() => actions(c)} style={s.iconBtn}>
+              {Platform.OS === "web" && actionId === c.id && (
+                <View>
+                  <TouchableOpacity accessibilityRole="button" onPress={() => { setStatus.mutate({ id: c.id, status: c.status === "ACTIVE" ? "ARCHIVED" : "ACTIVE" }); setActionId(null); }} style={s.iconBtn}>
+                    <Text style={{ color: colors.text }}>{c.status === "ACTIVE" ? "Archive" : "Unarchive"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity testID={`history-delete-${c.id}`} accessibilityRole="button" accessibilityLabel="Delete permanently" onPress={() => confirmDelete(c)} style={s.iconBtn}>
+                    <Feather name="trash-2" size={20} color={colors.destructive} />
+                  </TouchableOpacity>
+                </View>
+              )}
+              <TouchableOpacity testID={`history-actions-${c.id}`} accessibilityRole="button" accessibilityLabel="Conversation actions" onPress={() => Platform.OS === "web" ? setActionId(actionId === c.id ? null : c.id) : actions(c)} style={s.iconBtn}>
                 <Feather name="more-horizontal" size={20} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>

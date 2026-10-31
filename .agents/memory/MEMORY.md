@@ -6,3 +6,4 @@
 - [Expo Router tab visibility](expo-router-tab-visibility.md) — SDK 58 redirects away from navigation-hidden tabs; hide only the bar item for secondary records.
 - [Private Guide history](private-guide-history.md) — cloud conversation memory is separate from local Diary storage; preserve the existing privacy scope.
 - [Drizzle push validation](drizzle-push-validation.md) — a zero command exit may hide partially applied constraints; verify the database schema.
+- [Clerk E2E runtime boundaries](clerk-e2e-runtime.md) — retain the live browser runtime across account switches; use Nix Chromium on Replit.

@@ -6,7 +6,7 @@ import {
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { usePathname, useRouter } from "expo-router";
+import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as Crypto from "expo-crypto";
 import { useAuth } from "@clerk/expo";
@@ -61,6 +61,7 @@ export default function AiMealsScreen() {
   const colors = Colors[isDark ? "dark" : "light"];
   const router = useRouter();
   const pathname = usePathname();
+  const { conversationId: linkedConversationId } = useLocalSearchParams<{ conversationId?: string }>();
   const isGuideTab = pathname === "/" || pathname === "/guide";
 
   const {
@@ -96,16 +97,23 @@ export default function AiMealsScreen() {
   const [retryingId, setRetryingId] = useState<string | null>(null);
   const [consentSheet, setConsentSheet] = useState(false);
   const afterConsentRef = useRef<(() => void) | null>(null);
+  const afterResetRef = useRef<{ retry?: PendingRetry; result?: AiMealAssistantResult } | null>(null);
+  // A link selects an ID, never supplies conversation data or bypasses server ownership checks.
+  useEffect(() => {
+    if (isSignedIn && typeof linkedConversationId === "string") openConversation(linkedConversationId);
+  }, [isSignedIn, linkedConversationId, openConversation]);
   // Mirrors the conversation the in-flight request belongs to, so a stale response never lands in another owner's thread.
   const ownerRef = useRef(userId);
   ownerRef.current = userId;
 
   // New conversation / opened from history / owner changed: discard local turn state.
   useEffect(() => {
-    setResult(null);
-    setPendingRetry(null);
+    const restore = afterResetRef.current;
+    afterResetRef.current = null;
+    setResult(restore?.result ?? null);
+    setPendingRetry(restore?.retry ?? null);
     setRetryingId(null);
-    setPrompt("");
+    setPrompt(restore?.retry?.prompt ?? "");
     setImageUri(null); setImageBase64(null); setImageMime(null);
   }, [resetToken]);
 
@@ -259,7 +267,10 @@ export default function AiMealsScreen() {
         if (ownerRef.current !== owner) return;
         setRetryingId(null);
         setPendingRetry(null);
-        if (data.conversationId && data.conversationId !== activeConversationId) openConversation(data.conversationId);
+        if (data.conversationId && data.conversationId !== activeConversationId) {
+          afterResetRef.current = { result: data };
+          openConversation(data.conversationId);
+        }
         setResult(data);
         setPrompt("");
         setImageUri(null); setImageBase64(null); setImageMime(null);
@@ -275,8 +286,9 @@ export default function AiMealsScreen() {
         const convId = d?.conversationId ?? req.conversationId;
         const keep: PendingRetry = { ...req, conversationId: convId ?? null, messageId: d?.userMessageId ?? req.messageId };
         if (convId && convId !== activeConversationId) {
-          openConversation(convId); // resets local state; restore below
-          setTimeout(() => { setPendingRetry(keep); setPrompt(req.prompt); }, 0);
+          // Restore with the reset effect, not a timer which can race it (or an owner change).
+          afterResetRef.current = { retry: keep };
+          openConversation(convId);
         } else {
           setPendingRetry(keep);
         }
@@ -308,8 +320,6 @@ export default function AiMealsScreen() {
       ]);
       return;
     }
-    if (!requireAccountAndConsent(handleGenerate)) return;
-
     const hasImage = mode === "scan" && !!imageBase64;
     // Reuse the original clientRequestId only for the identical request (same text, same photo presence).
     const req: PendingRetry = pendingRetry && pendingRetry.prompt === prompt.trim() && pendingRetry.imageAttached === hasImage
@@ -324,6 +334,9 @@ export default function AiMealsScreen() {
           gutState,
           imageAttached: hasImage,
         };
+    // Resume the prepared request after consent, not this render's handler:
+    // its closed-over historyConsent would still be false and reopen the sheet.
+    if (!requireAccountAndConsent(() => sendRequest(req))) return;
     sendRequest(req);
   };
 

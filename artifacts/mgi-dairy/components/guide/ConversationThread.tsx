@@ -59,7 +59,7 @@ export function ConversationThread({ conversationId, colors, onOpenResult, onRet
           const failed = m.status === "FAILED" || stale;
           const req = m.metadata?.request;
           return (
-            <View key={m.id} style={st.userCol}>
+            <View testID={`thread-message-${m.id}`} key={m.id} style={st.userCol}>
               <View style={[st.userBubble, { backgroundColor: failed ? colors.destructive + "12" : colors.leafLight, borderColor: failed ? colors.destructive + "50" : "transparent" }]}>
                 {req?.imageAttached && <View style={st.photoTag}><Feather name="image" size={12} color={colors.teal} /><Text style={[st.photoTagText, { color: colors.teal }]}>Photo not saved</Text></View>}
                 <Text style={[st.userText, { color: colors.text }]}>{m.content || req?.prompt || (req?.imageAttached ? "Photo check" : "Question")}</Text>

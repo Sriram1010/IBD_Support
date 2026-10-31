@@ -18,6 +18,13 @@ export function useAuthColors() {
 
 export function goHome(router: ReturnType<typeof useRouter>, decorated?: string) {
   if (decorated && decorated.startsWith("http") && Platform.OS === "web") {
+    const destination = new URL(decorated);
+    if (destination.origin === window.location.origin) {
+      // Preserve the running app (and let account-scoped providers clear their state).
+      if (router.canDismiss()) router.dismissAll();
+      router.replace(`${destination.pathname}${destination.search}${destination.hash}` as Parameters<typeof router.replace>[0]);
+      return;
+    }
     window.location.href = decorated;
     return;
   }
