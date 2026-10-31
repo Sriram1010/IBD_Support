@@ -7,9 +7,8 @@ import Colors from "@/constants/colors";
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 
 const destinations = [
-  { title: "Calendar", subtitle: "See your daily logs over time", icon: "calendar" as const, route: "/calendar" as const },
+  { title: "Weekly Menu", subtitle: "Plan your meals for the week", icon: "list" as const, route: "/menu" as const },
   { title: "Food notes", subtitle: "Track foods that feel safe or worth watching", icon: "feather" as const, route: "/triggers" as const },
-  { title: "Medications", subtitle: "Keep your medication record close", icon: "package" as const, route: "/meds" as const },
   { title: "Your profile", subtitle: "Settings and your personal details", icon: "user" as const, route: "/profile" as const },
 ];
 

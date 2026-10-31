@@ -423,7 +423,7 @@ export default function CalendarScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: topPad + 10 }]}>
-        <Text style={[styles.headerTitle, { color: colors.headerText }]}>Calendar</Text>
+        <Text style={[styles.headerTitle, { color: colors.headerText }]}>Logs</Text>
         <ProfileSettingsButton color={colors.headerText} />
       </View>
 

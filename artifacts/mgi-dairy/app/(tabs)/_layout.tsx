@@ -35,12 +35,12 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Guide", tabBarButtonTestID: "tab-guide", tabBarIcon: ({ focused }) => <Feather name="message-circle" size={20} color={focused ? colors.tint : colors.tabIconDefault} /> }} />
       <Tabs.Screen name="diary" options={{ title: "Diary", tabBarButtonTestID: "tab-diary", tabBarIcon: ({ focused }) => <Feather name="book-open" size={19} color={focused ? colors.tint : colors.tabIconDefault} /> }} />
-      <Tabs.Screen name="menu" options={{ title: "Menu", tabBarButtonTestID: "tab-menu", tabBarIcon: ({ focused }) => <Feather name="list" size={19} color={focused ? colors.tint : colors.tabIconDefault} /> }} />
+      <Tabs.Screen name="meds" options={{ title: "Meds", tabBarButtonTestID: "tab-meds", tabBarIcon: ({ focused }) => <Feather name="package" size={19} color={focused ? colors.tint : colors.tabIconDefault} /> }} />
+      <Tabs.Screen name="calendar" options={{ title: "Logs", tabBarButtonTestID: "tab-logs", tabBarIcon: ({ focused }) => <Feather name="calendar" size={19} color={focused ? colors.tint : colors.tabIconDefault} /> }} />
       <Tabs.Screen name="more" options={{ title: "More", tabBarButtonTestID: "tab-more", tabBarIcon: ({ focused }) => <Feather name="grid" size={19} color={focused ? colors.tint : colors.tabIconDefault} /> }} />
       <Tabs.Screen name="guide" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
-      <Tabs.Screen name="calendar" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
+      <Tabs.Screen name="menu" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="triggers" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
-      <Tabs.Screen name="meds" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
     </Tabs>
   );
 }
