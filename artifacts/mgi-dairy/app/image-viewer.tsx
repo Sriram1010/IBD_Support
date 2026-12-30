@@ -1,4 +1,5 @@
 import React from "react";
+import { withZoom } from "@/components/FloatingCard";
 import {
   View,
   Image,
@@ -9,7 +10,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function ImageViewerScreen() {
+function ImageViewerScreen() {
   const { uri } = useLocalSearchParams<{ uri: string }>();
   const insets = useSafeAreaInsets();
 
@@ -54,3 +55,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+export default withZoom(ImageViewerScreen);

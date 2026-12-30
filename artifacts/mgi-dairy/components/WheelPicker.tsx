@@ -247,7 +247,7 @@ export function SimpleTimeInput({
             height: 42,
             paddingHorizontal: 15,
             justifyContent: "center",
-            backgroundColor: period === "AM" ? colors.teal : colors.sectionBg,
+            backgroundColor: period === "AM" ? colors.purple : colors.sectionBg,
           }}
           onPress={() => { setPeriod("AM"); tryEmit(text, "AM"); }}
         >
@@ -260,7 +260,7 @@ export function SimpleTimeInput({
             height: 42,
             paddingHorizontal: 15,
             justifyContent: "center",
-            backgroundColor: period === "PM" ? colors.teal : colors.sectionBg,
+            backgroundColor: period === "PM" ? colors.purple : colors.sectionBg,
           }}
           onPress={() => { setPeriod("PM"); tryEmit(text, "PM"); }}
         >

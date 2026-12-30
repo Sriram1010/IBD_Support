@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, TextInput, Alert, Platform, useColorScheme,
-  KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard,
+  View, Text, StyleSheet, TouchableOpacity,
+  TextInput, Alert, Platform, useColorScheme,
+  TouchableWithoutFeedback, Keyboard,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -11,6 +11,7 @@ import { AutoHideScrollView } from "@/components/AutoHideScrollView";
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 
 import Colors from "@/constants/colors";
+import { FloatingCard } from "@/components/FloatingCard";
 import { useApp } from "@/context/AppContext";
 import { SimpleTimeInput, parse24h } from "@/components/WheelPicker";
 
@@ -170,17 +171,7 @@ export default function MedsScreen() {
           )}
         </AutoHideScrollView>
 
-        <Modal visible={showSheet} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={styles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setShowSheet(false)}>
-                <View style={StyleSheet.absoluteFill} />
-              </TouchableWithoutFeedback>
-              <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-                <ScrollView style={[styles.bottomSheet, { backgroundColor: colors.surface }]} contentContainerStyle={{ paddingBottom: insets.bottom + 16 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
-                  <Text style={[styles.sheetTitle, { color: colors.text }]}>{editId ? "Edit Medication" : "Add Medication"}</Text>
-
+        <FloatingCard visible={showSheet} onClose={() => setShowSheet(false)} title={editId ? "Edit medication" : "Add medication"} icon="package" tint="sage">
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Name / Supplement</Text>
                   <TextInput style={[styles.input, { backgroundColor: colors.inputBg, color: colors.text }]} value={name} onChangeText={setName} placeholder="e.g. Mesalazine 400mg, Vitamin D…" placeholderTextColor={colors.placeholder} autoFocus />
 
@@ -232,11 +223,7 @@ export default function MedsScreen() {
                       <Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text>
                     </TouchableOpacity>
                   </View>
-                </ScrollView>
-              </TouchableWithoutFeedback>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
       </View>
     </TouchableWithoutFeedback>
   );
@@ -288,7 +275,7 @@ const styles = StyleSheet.create({
   alarmNote: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 10 },
   alarmNoteText: { flex: 1, fontSize: 12, lineHeight: 18 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },
-  cancelBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
+  cancelBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },
   saveBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },

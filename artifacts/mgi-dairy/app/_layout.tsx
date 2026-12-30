@@ -9,6 +9,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { View } from "react-native";
+import { recordTouch } from "@/components/FloatingCard";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -35,11 +37,11 @@ function RootLayoutNav() {
   return (
     <Stack screenOptions={{ headerBackTitle: "Back" }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="image-viewer" options={{ presentation: "fullScreenModal", headerShown: false }} />
-      <Stack.Screen name="profile" options={{ presentation: "modal", headerShown: false }} />
-      <Stack.Screen name="ai-meals" options={{ presentation: "modal", headerShown: false }} />
-      <Stack.Screen name="history" options={{ presentation: "modal", headerShown: false }} />
-      <Stack.Screen name="(auth)" options={{ presentation: "modal", headerShown: false }} />
+      <Stack.Screen name="image-viewer" options={{ presentation: "fullScreenModal", animation: "fade", headerShown: false }} />
+      <Stack.Screen name="profile" options={{ presentation: "modal", animation: "fade", headerShown: false }} />
+      <Stack.Screen name="ai-meals" options={{ presentation: "modal", animation: "fade", headerShown: false }} />
+      <Stack.Screen name="history" options={{ presentation: "modal", animation: "fade", headerShown: false }} />
+      <Stack.Screen name="(auth)" options={{ presentation: "modal", animation: "fade", headerShown: false }} />
     </Stack>
   );
 }
@@ -69,9 +71,11 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GuideSessionProvider>
           <AppProvider>
-            <GestureHandlerRootView>
+            <GestureHandlerRootView style={{ flex: 1 }}>
               <KeyboardProvider>
-                <RootLayoutNav />
+                <View style={{ flex: 1 }} onStartShouldSetResponderCapture={recordTouch}>
+                  <RootLayoutNav />
+                </View>
               </KeyboardProvider>
             </GestureHandlerRootView>
           </AppProvider>

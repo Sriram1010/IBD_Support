@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { withZoom } from "@/components/FloatingCard";
 import { ActivityIndicator, Alert, FlatList, Platform, RefreshControl, StyleSheet, Text, TouchableOpacity, useColorScheme, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -17,7 +18,7 @@ function relDate(iso: string) {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export default function HistoryScreen() {
+function HistoryScreen() {
   const colors = Colors[useColorScheme() === "dark" ? "dark" : "light"];
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -196,3 +197,5 @@ const s = StyleSheet.create({
   more: { margin: 20, minHeight: 46, borderRadius: 14, borderWidth: 1, alignItems: "center", justifyContent: "center" },
   moreText: { fontSize: 14, fontWeight: "700" },
 });
+
+export default withZoom(HistoryScreen);

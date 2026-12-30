@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from "react";
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, TextInput, Alert, Platform, useColorScheme,
-  KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard,
+  View, Text, StyleSheet, TouchableOpacity,
+  TextInput, Alert, Platform, useColorScheme,
+  TouchableWithoutFeedback, Keyboard,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
@@ -13,6 +13,7 @@ import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 import { useRouter } from "expo-router";
 
 import Colors from "@/constants/colors";
+import { FloatingCard, withZoom } from "@/components/FloatingCard";
 import { useApp, FoodCategory, FoodTrigger } from "@/context/AppContext";
 import { useDateString, formatTimeFromDate } from "@/hooks/useDateString";
 import { parse24h } from "@/components/WheelPicker";
@@ -48,7 +49,7 @@ const CATEGORY_META: Record<string, { label: string; color: string; icon: string
   reintroduce: { label: "Reintroduce", color: Colors.light.warning, icon: "refresh-cw", bg: Colors.light.sectionBg },
 };
 
-export default function FoodScreen() {
+function FoodScreen() {
   const colorScheme = useColorScheme();
   const colors = colorScheme === "dark" ? Colors.dark : Colors.light;
   const insets = useSafeAreaInsets();
@@ -439,16 +440,7 @@ export default function FoodScreen() {
         </AutoHideScrollView>
 
         {/* ADD CATEGORY SHEET */}
-        <Modal visible={showCategorySheet} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={styles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setShowCategorySheet(false)}>
-                <View style={StyleSheet.absoluteFill} />
-              </TouchableWithoutFeedback>
-              <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-                <View style={[styles.bottomSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
-                  <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
-                  <Text style={[styles.sheetTitle, { color: colors.text }]}>New food card</Text>
+        <FloatingCard visible={showCategorySheet} onClose={() => setShowCategorySheet(false)} title="New food card" icon="grid" tint="yellow">
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Card name</Text>
                   <TextInput
                     testID="new-food-card-name-input"
@@ -473,31 +465,17 @@ export default function FoodScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                       testID="save-food-card-button"
-                      style={[styles.saveBtn, { backgroundColor: colors.teal, opacity: isAddingCategory ? 0.65 : 1 }]}
+                      style={[styles.saveBtn, { backgroundColor: colors.purple, opacity: isAddingCategory ? 0.65 : 1 }]}
                       onPress={handleAddCategory}
                       disabled={isAddingCategory}
                     >
-                      <Text style={[styles.saveText, { color: colors.onAccent }]}>{isAddingCategory ? "Adding…" : "Add card"}</Text>
+                      <Text style={[styles.saveText, { color: "#FFFFFF" }]}>{isAddingCategory ? "Adding…" : "Add card"}</Text>
                     </TouchableOpacity>
                   </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
 
         {/* ADD/EDIT SHEET */}
-        <Modal visible={showSheet} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={styles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setShowSheet(false)}>
-                <View style={StyleSheet.absoluteFill} />
-              </TouchableWithoutFeedback>
-              <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-                <View style={[styles.bottomSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
-                  <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
-                  <Text style={[styles.sheetTitle, { color: colors.text }]}>{editId ? "Edit Food" : "Add Food"}</Text>
-
+        <FloatingCard visible={showSheet} onClose={() => setShowSheet(false)} title={editId ? "Edit food" : "Add food"} icon="feather" tint="yellow">
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Category</Text>
                   <View style={styles.categoryRow}>
                     {categoryOrder.map((c) => {
@@ -548,19 +526,17 @@ export default function FoodScreen() {
                     <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowSheet(false)}>
                       <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.saveBtn, { backgroundColor: getCategoryMeta(category).color }]} onPress={handleSave}>
-                      <Text style={[styles.saveText, { color: colors.onAccent }]}>Save</Text>
+                    <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSave}>
+                      <Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text>
                     </TouchableOpacity>
                   </View>
-                </View>
-              </TouchableWithoutFeedback>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
       </View>
     </TouchableWithoutFeedback>
   );
 }
+
+export default withZoom(FoodScreen, true);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -614,7 +590,7 @@ const styles = StyleSheet.create({
   notesInput: { flex: 1, fontSize: 14, lineHeight: 22, textAlignVertical: "top" },
   micBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },
-  cancelBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
+  cancelBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },
   saveBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },

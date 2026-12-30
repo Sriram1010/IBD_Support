@@ -1,8 +1,8 @@
 import React, { useState, useRef } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Modal, Alert, Platform, useColorScheme,
-  KeyboardAvoidingView, Linking,
+  TextInput, Alert, Platform, useColorScheme,
+  Linking,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +10,7 @@ import { WebView } from "react-native-webview";
 import { useRouter } from "expo-router";
 import { useApp as useAppContext } from "@/context/AppContext";
 import Colors from "@/constants/colors";
+import { FloatingCard, withZoom } from "@/components/FloatingCard";
 import { SimpleTimeInput } from "@/components/WheelPicker";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
@@ -51,7 +52,7 @@ function toDateString(d: Date) {
 const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const DAY_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-export default function MenuScreen() {
+function MenuScreen() {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const colors = Colors[isDark ? "dark" : "light"];
@@ -244,21 +245,11 @@ export default function MenuScreen() {
         <Feather name="plus" size={26} color={colors.background} />
       </TouchableOpacity>
 
-      <Modal visible={showModal} animationType="slide" transparent presentationStyle="overFullScreen">
-        <View style={styles.modalOverlay}>
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ width: "100%" }}>
-            <View style={[styles.modalCard, { backgroundColor: colors.card }]}>
-              <View style={styles.modalHeader}>
-                <Text style={[styles.modalTitle, { color: colors.text }]}>{editingId ? "Edit Entry" : "Add Meal"}</Text>
-                <TouchableOpacity onPress={() => setShowModal(false)}>
-                  <Feather name="x" size={22} color={colors.text} />
-                </TouchableOpacity>
-              </View>
-              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <FloatingCard visible={showModal} onClose={() => setShowModal(false)} title={editingId ? "Edit meal" : "Add meal"} icon="list" tint="peach">
                 <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Day</Text>
                 <View style={[styles.dayPicker, { borderColor: colors.border }]}> 
                   {DAY_LABELS.map((d, idx) => (
-                    <TouchableOpacity key={d} onPress={() => setSelectedDay(idx)} style={[styles.dayPickBtn, selectedDay === idx && { backgroundColor: colors.teal }]}>
+                    <TouchableOpacity key={d} onPress={() => setSelectedDay(idx)} style={[styles.dayPickBtn, selectedDay === idx && { backgroundColor: colors.purple }]}>
                       <Text style={[styles.dayPickText, { color: selectedDay === idx ? "#fff" : colors.textSecondary }]}>{d}</Text>
                     </TouchableOpacity>
                   ))}
@@ -266,10 +257,10 @@ export default function MenuScreen() {
                 <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginBottom: 0 }]}>Time</Text>
                   <View style={{ flexDirection: "row", borderRadius: 8, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}>
-                    <TouchableOpacity style={[{ paddingHorizontal: 12, paddingVertical: 5 }, menuTimeFmt === "12h" && { backgroundColor: colors.teal }]} onPress={() => setMenuTimeFmt("12h")}>
+                    <TouchableOpacity style={[{ paddingHorizontal: 12, paddingVertical: 5 }, menuTimeFmt === "12h" && { backgroundColor: colors.purple }]} onPress={() => setMenuTimeFmt("12h")}>
                       <Text style={{ fontSize: 12, fontWeight: "600" as const, color: menuTimeFmt === "12h" ? "#fff" : colors.textSecondary }}>12 HR</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[{ paddingHorizontal: 12, paddingVertical: 5 }, menuTimeFmt === "24h" && { backgroundColor: colors.teal }]} onPress={() => setMenuTimeFmt("24h")}>
+                    <TouchableOpacity style={[{ paddingHorizontal: 12, paddingVertical: 5 }, menuTimeFmt === "24h" && { backgroundColor: colors.purple }]} onPress={() => setMenuTimeFmt("24h")}>
                       <Text style={{ fontSize: 12, fontWeight: "600" as const, color: menuTimeFmt === "24h" ? "#fff" : colors.textSecondary }}>24 HR</Text>
                     </TouchableOpacity>
                   </View>
@@ -296,21 +287,13 @@ export default function MenuScreen() {
                   <Feather name="tag" size={16} color={colors.textSecondary} style={{ marginLeft: 12 }} />
                   <TextInput style={[styles.input, { color: colors.text }]} value={formLinkLabel} onChangeText={setFormLinkLabel} placeholder="e.g. Recipe Video, Blog Post…" placeholderTextColor={colors.placeholder} />
                 </View>
-                <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.teal }]} onPress={handleSave}>
+                <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSave}>
                   <Text style={styles.saveBtnText}>{editingId ? "Save Changes" : "Add to Menu"}</Text>
                 </TouchableOpacity>
-              </ScrollView>
-            </View>
-          </KeyboardAvoidingView>
-        </View>
-      </Modal>
+      </FloatingCard>
 
-      <Modal visible={!!webViewUrl} animationType="slide" presentationStyle="overFullScreen">
-        <View style={[styles.webContainer, { paddingTop: insets.top, backgroundColor: colors.card }]}>
+      <FloatingCard visible={!!webViewUrl} onClose={() => { setWebViewUrl(null); setWebCanGoBack(false); setWebCanGoFwd(false); }} title="Recipe link" icon="link" tint="peach" fill>
           <View style={[styles.webToolbar, { backgroundColor: colors.headerBg }]}>
-            <TouchableOpacity onPress={() => { setWebViewUrl(null); setWebCanGoBack(false); setWebCanGoFwd(false); }} style={styles.webBtn}>
-              <Feather name="x" size={20} color={colors.headerText} />
-            </TouchableOpacity>
             <Text style={[styles.webUrl, { color: colors.headerTextSecondary }]} numberOfLines={1}>{webViewUrl}</Text>
             <View style={styles.webNavBtns}>
               <TouchableOpacity onPress={() => webViewRef.current?.goBack()} style={[styles.webBtn, !webCanGoBack && { opacity: 0.3 }]} disabled={!webCanGoBack}>
@@ -325,11 +308,12 @@ export default function MenuScreen() {
             </View>
           </View>
           {webViewUrl && <WebView ref={webViewRef} source={{ uri: webViewUrl }} style={{ flex: 1 }} onNavigationStateChange={(state) => { setWebCanGoBack(state.canGoBack); setWebCanGoFwd(state.canGoForward); }} />}
-        </View>
-      </Modal>
+      </FloatingCard>
     </View>
   );
 }
+
+export default withZoom(MenuScreen, true);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -374,8 +358,8 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 18, fontFamily: "BricolageGrotesque_700Bold" },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, marginTop: 14, marginBottom: 4 },
   fieldValue: { fontSize: 15, fontWeight: "500" as const },
-  dayPicker: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderWidth: 1, borderRadius: 12 },
-  dayPickBtn: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: "rgba(0,0,0,0.05)" },
+  dayPicker: { flexDirection: "row", borderWidth: 1, borderRadius: 999, padding: 3, marginBottom: 12 },
+  dayPickBtn: { flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 999 },
   dayPickText: { fontSize: 12, fontWeight: "600" as const },
   compactTimeRow: { flexDirection: "row", alignItems: "center", borderRadius: 10, height: 44 },
   compactTimeInput: { flex: 1, paddingHorizontal: 12, fontSize: 18, fontWeight: "600" as const },

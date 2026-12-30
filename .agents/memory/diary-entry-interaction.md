@@ -14,3 +14,8 @@ Keep the Diary landing screen focused on daily-entry cards alone, below the page
 **Why:** The user repeatedly requested only daily-entry cards in Diary.
 
 **How to apply:** Put guidance and other navigation in their own tabs rather than adding promotional or summary sections to Diary.
+## Applies to every tab
+
+All pop-ups app-wide use the shared zooming floating card (no slide-up sheets or slide-up screens). Follow-up steps such as add, edit, goals or photos swap inside the already-open card with a back arrow; never open a second pop-up on top.
+
+**Why:** The user asked for one consistent animation and style on every tab, and disliked a second zoom for secondary actions.

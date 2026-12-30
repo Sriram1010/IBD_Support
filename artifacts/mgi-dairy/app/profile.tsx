@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { withZoom } from "@/components/FloatingCard";
 import { router } from "expo-router";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
@@ -186,7 +187,7 @@ function ProfileForm({ initialProfile }: { initialProfile: UserProfile }) {
           testID="save-profile-button"
           accessibilityRole="button"
           accessibilityLabel="Save profile changes"
-          style={[styles.saveButton, { backgroundColor: colors.teal, opacity: isSaving ? 0.65 : 1 }]}
+          style={[styles.saveButton, { backgroundColor: colors.purple, opacity: isSaving ? 0.65 : 1 }]}
           onPress={handleSave}
           disabled={isSaving}
         >
@@ -229,7 +230,7 @@ function Field({
   );
 }
 
-export default function ProfileScreen() {
+function ProfileScreen() {
   const { profile, isLoading } = useApp();
   const colorScheme = useColorScheme();
   const colors = colorScheme === "dark" ? Colors.dark : Colors.light;
@@ -271,3 +272,5 @@ const styles = StyleSheet.create({
   saveButton: { minHeight: 50, borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: 2 },
   saveButtonText: { color: "#fff", fontSize: 16, fontWeight: "700" as const },
 });
+
+export default withZoom(ProfileScreen);

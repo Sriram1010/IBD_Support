@@ -1,9 +1,12 @@
 import React from "react";
 import { Redirect, Stack } from "expo-router";
 import { useAuth } from "@clerk/expo";
+import { withZoom } from "@/components/FloatingCard";
 
-export default function AuthLayout() {
+function AuthLayout() {
   const { isSignedIn } = useAuth();
   if (isSignedIn) return <Redirect href="/" />;
   return <Stack screenOptions={{ headerShown: false }} />;
 }
+
+export default withZoom(AuthLayout);

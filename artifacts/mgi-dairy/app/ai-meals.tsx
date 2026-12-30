@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { withZoom } from "@/components/FloatingCard";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Alert, Platform, useColorScheme, ActivityIndicator, Image, type ScrollViewInstance
@@ -56,7 +57,7 @@ interface PendingRetry {
   messageId?: string;
 }
 
-export default function AiMealsScreen() {
+function AiMealsScreen() {
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === "dark";
   const colors = Colors[isDark ? "dark" : "light"];
@@ -935,3 +936,5 @@ const styles = StyleSheet.create({
   safetyNoteText: { flex: 1, fontSize: 13, lineHeight: 18 },
   consentNote: { fontSize: 13, textAlign: "center", marginHorizontal: 16, marginBottom: 8 }
 });
+
+export default withZoom(AiMealsScreen);

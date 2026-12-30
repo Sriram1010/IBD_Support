@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Modal, Image, Alert, Platform, useColorScheme,
-  KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard, TextInput,
+  Image, Alert, Platform, useColorScheme,
+  TextInput,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg";
@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
+import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
 import { useApp, BowelLog, MealEntry } from "@/context/AppContext";
 import { calcSleepHours, calcSleepHoursNum } from "@/hooks/useDateString";
@@ -293,6 +294,7 @@ export default function CalendarScreen() {
     ]);
   };
 
+  const showPhoto = (i: number) => { setViewerIndex(i); setShowImageViewer(viewerImages[i]); };
   const openPhotoViewer = (photos: string[], startIdx: number) => {
     setViewerImages(photos); setViewerIndex(startIdx); setShowImageViewer(photos[startIdx]);
   };
@@ -578,16 +580,15 @@ export default function CalendarScreen() {
       </AutoHideScrollView>
 
       {/* DAY SHEET */}
-      <Modal visible={showDaySheet} animationType="slide" transparent>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-          <View style={styles.overlay}>
-            <TouchableWithoutFeedback onPress={() => setShowDaySheet(false)}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-              <View style={[styles.bottomSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
-                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
-                  <Text style={[styles.sheetTitle, { color: colors.text }]}>{new Date(sheetDate + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}</Text>
-
+      <FloatingCard
+        visible={showDaySheet}
+        onClose={() => { setShowImageViewer(null); setShowDaySheet(false); }}
+        onBack={showImageViewer ? () => setShowImageViewer(null) : undefined}
+        title={showImageViewer ? "Photos" : new Date(sheetDate + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+        icon="calendar"
+        tint="sand"
+      >
+        {showImageViewer ? <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={showPhoto} /> : <>
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Bowel Movement Color</Text>
                   <View style={styles.radioRow}>
                     {([["red", "Severe"], ["yellow", "Moderate"], ["green", "Normal"]] as [BowelColor, string][]).map(([c, label]) => (
@@ -605,7 +606,7 @@ export default function CalendarScreen() {
                       <Feather name="minus" size={18} color={colors.text} />
                     </TouchableOpacity>
                     <TextInput style={[styles.countInput, { color: colors.text }]} value={bowelCount} onChangeText={(v) => setBowelCount(v.replace(/[^0-9]/g, ""))} keyboardType="numeric" maxLength={2} />
-                    <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.teal }]} onPress={() => setBowelCount((v) => String(Math.min(30, (parseInt(v, 10) || 0) + 1)))}>
+                    <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.purple }]} onPress={() => setBowelCount((v) => String(Math.min(30, (parseInt(v, 10) || 0) + 1)))}>
                       <Feather name="plus" size={18} color="#fff" />
                     </TouchableOpacity>
                     <Text style={[styles.countLabel, { color: colors.textSecondary }]}>bowel movements today</Text>
@@ -632,33 +633,17 @@ export default function CalendarScreen() {
                       ))}
                     </ScrollView>
                   )}
-                  <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg, marginTop: 16 }]} onPress={() => setShowDaySheet(false)}>
-                    <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Close</Text>
-                  </TouchableOpacity>
-                </ScrollView>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        </>}
+      </FloatingCard>
 
       {/* EDIT SHEET — water / sleep / weight / meals */}
-      <Modal visible={activeEditSheet !== null} animationType="slide" transparent>
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-          <View style={styles.overlay}>
-            <TouchableWithoutFeedback onPress={() => setActiveEditSheet(null)}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-              <View style={[styles.bottomSheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
-                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
-                  <Text style={[styles.sheetTitle, { color: colors.text }]}>
-                    {activeEditSheet === "water" ? "💧 Water Intake" : activeEditSheet === "sleep" ? "🌙 Sleep" : activeEditSheet === "weight" ? "⚖️ Weight" : "🍽 Meals"}
-                    {"  "}
-                    <Text style={{ fontSize: 13, fontWeight: "400" as const, color: colors.textSecondary }}>
-                      {new Date(selectedDate + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                    </Text>
-                  </Text>
-
+      <FloatingCard
+        visible={activeEditSheet !== null}
+        onClose={() => setActiveEditSheet(null)}
+        title={`${activeEditSheet === "water" ? "Water" : activeEditSheet === "sleep" ? "Sleep" : activeEditSheet === "weight" ? "Weight" : "Meals"} · ${new Date(selectedDate + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
+        icon={activeEditSheet === "water" ? "droplet" : activeEditSheet === "sleep" ? "moon" : activeEditSheet === "weight" ? "trending-up" : "coffee"}
+        tint={activeEditSheet === "water" ? "blue" : activeEditSheet === "sleep" ? "lilac" : activeEditSheet === "weight" ? "sage" : "yellow"}
+      >
                   {/* WATER */}
                   {activeEditSheet === "water" && (
                     <View>
@@ -688,14 +673,14 @@ export default function CalendarScreen() {
                           <Feather name="minus" size={18} color={colors.text} />
                         </TouchableOpacity>
                         <TextInput style={[styles.countInput, { color: colors.text }]} value={editWaterAmount} onChangeText={setEditWaterAmount} keyboardType="numeric" maxLength={5} />
-                        <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.teal }]} onPress={() => setEditWaterAmount((v) => String((parseFloat(v) || 0) + 50))}>
+                        <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.purple }]} onPress={() => setEditWaterAmount((v) => String((parseFloat(v) || 0) + 50))}>
                           <Feather name="plus" size={18} color="#fff" />
                         </TouchableOpacity>
                         <Text style={[styles.countLabel, { color: colors.textSecondary }]}>ml</Text>
                       </View>
                       <View style={{ flexDirection: "row", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
                         {[150, 200, 250, 350, 500].map((ml) => (
-                          <TouchableOpacity key={ml} onPress={() => setEditWaterAmount(String(ml))} style={[styles.chip, { backgroundColor: editWaterAmount === String(ml) ? colors.teal : colors.sectionBg }]}>
+                          <TouchableOpacity key={ml} onPress={() => setEditWaterAmount(String(ml))} style={[styles.chip, { backgroundColor: editWaterAmount === String(ml) ? colors.purple : colors.sectionBg }]}>
                             <Text style={[styles.chipText, { color: editWaterAmount === String(ml) ? "#fff" : colors.textSecondary }]}>{ml} ml</Text>
                           </TouchableOpacity>
                         ))}
@@ -706,7 +691,7 @@ export default function CalendarScreen() {
                             <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel Edit</Text>
                           </TouchableOpacity>
                         )}
-                        <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.teal, flex: 1 }]} onPress={handleAddWater}>
+                        <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple, flex: 1 }]} onPress={handleAddWater}>
                           <Text style={styles.saveText}>{editingWaterId ? "Update Entry" : "Add Entry"}</Text>
                         </TouchableOpacity>
                       </View>
@@ -719,10 +704,10 @@ export default function CalendarScreen() {
                       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
                         <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginBottom: 0 }]}>TIME FORMAT</Text>
                         <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1 }]}>
-                          <TouchableOpacity style={[styles.toggleBtn, calSleepFmt === "12h" && { backgroundColor: colors.teal }]} onPress={() => setCalSleepFmt("12h")}>
+                          <TouchableOpacity style={[styles.toggleBtn, calSleepFmt === "12h" && { backgroundColor: colors.purple }]} onPress={() => setCalSleepFmt("12h")}>
                             <Text style={[styles.toggleBtnText, { color: calSleepFmt === "12h" ? "#fff" : colors.textSecondary }]}>12 HR</Text>
                           </TouchableOpacity>
-                          <TouchableOpacity style={[styles.toggleBtn, calSleepFmt === "24h" && { backgroundColor: colors.teal }]} onPress={() => setCalSleepFmt("24h")}>
+                          <TouchableOpacity style={[styles.toggleBtn, calSleepFmt === "24h" && { backgroundColor: colors.purple }]} onPress={() => setCalSleepFmt("24h")}>
                             <Text style={[styles.toggleBtnText, { color: calSleepFmt === "24h" ? "#fff" : colors.textSecondary }]}>24 HR</Text>
                           </TouchableOpacity>
                         </View>
@@ -806,10 +791,10 @@ export default function CalendarScreen() {
                           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
                             <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginBottom: 0 }]}>{editingMealId ? "EDIT MEAL" : "NEW MEAL"}</Text>
                             <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1 }]}>
-                              <TouchableOpacity style={[styles.toggleBtn, calMealFmt === "12h" && { backgroundColor: colors.teal }]} onPress={() => setCalMealFmt("12h")}>
+                              <TouchableOpacity style={[styles.toggleBtn, calMealFmt === "12h" && { backgroundColor: colors.purple }]} onPress={() => setCalMealFmt("12h")}>
                                 <Text style={[styles.toggleBtnText, { color: calMealFmt === "12h" ? "#fff" : colors.textSecondary }]}>12h</Text>
                               </TouchableOpacity>
-                              <TouchableOpacity style={[styles.toggleBtn, calMealFmt === "24h" && { backgroundColor: colors.teal }]} onPress={() => setCalMealFmt("24h")}>
+                              <TouchableOpacity style={[styles.toggleBtn, calMealFmt === "24h" && { backgroundColor: colors.purple }]} onPress={() => setCalMealFmt("24h")}>
                                 <Text style={[styles.toggleBtnText, { color: calMealFmt === "24h" ? "#fff" : colors.textSecondary }]}>24h</Text>
                               </TouchableOpacity>
                             </View>
@@ -851,7 +836,7 @@ export default function CalendarScreen() {
                             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg, flex: 1 }]} onPress={() => { setShowMealAddForm(false); setEditingMealId(null); setMealFormImages([]); }}>
                               <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.tint, flex: 1 }]} onPress={handleSaveMeal}>
+                            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple, flex: 1 }]} onPress={handleSaveMeal}>
                               <Text style={styles.saveText}>{editingMealId ? "Update" : "Add"}</Text>
                             </TouchableOpacity>
                           </View>
@@ -860,38 +845,12 @@ export default function CalendarScreen() {
                     </View>
                   )}
 
-                  <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg, marginTop: 20 }]} onPress={() => setActiveEditSheet(null)}>
-                    <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Close</Text>
-                  </TouchableOpacity>
-                </ScrollView>
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </FloatingCard>
 
-      {/* IMAGE VIEWER */}
-      <Modal visible={!!showImageViewer} animationType="fade" transparent>
-        <View style={styles.imageViewerOverlay}>
-          {showImageViewer && <Image source={{ uri: showImageViewer }} style={styles.fullImage} resizeMode="contain" />}
-          <View style={styles.viewerNav}>
-            {viewerIndex > 0 && (
-              <TouchableOpacity style={styles.viewerNavBtn} onPress={() => { const i = viewerIndex - 1; setViewerIndex(i); setShowImageViewer(viewerImages[i]); }}>
-                <Feather name="chevron-left" size={28} color="#fff" />
-              </TouchableOpacity>
-            )}
-            <Text style={styles.viewerCounter}>{viewerIndex + 1} / {viewerImages.length}</Text>
-            {viewerIndex < viewerImages.length - 1 && (
-              <TouchableOpacity style={styles.viewerNavBtn} onPress={() => { const i = viewerIndex + 1; setViewerIndex(i); setShowImageViewer(viewerImages[i]); }}>
-                <Feather name="chevron-right" size={28} color="#fff" />
-              </TouchableOpacity>
-            )}
-          </View>
-          <TouchableOpacity style={styles.closeBtn} onPress={() => setShowImageViewer(null)}>
-            <Feather name="x" size={24} color="#fff" />
-          </TouchableOpacity>
-        </View>
-      </Modal>
+      {/* PHOTOS opened from the page itself */}
+      <FloatingCard visible={!!showImageViewer && !showDaySheet} onClose={() => setShowImageViewer(null)} title="Photos" icon="image" tint="sand">
+        <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={showPhoto} />
+      </FloatingCard>
     </View>
   );
 }
@@ -1116,10 +1075,6 @@ const styles = StyleSheet.create({
   dailySub: { fontSize: 12, marginTop: 2 },
   dailyEmptyText: { fontSize: 13 },
   bowelDot: { width: 12, height: 12, borderRadius: 6, marginRight: 8 },
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  bottomSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "85%" },
-  sheetHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
-  sheetTitle: { fontSize: 18, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 16 },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.5, marginBottom: 10 },
   radioRow: { gap: 8, marginBottom: 12 },
   radioOption: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
@@ -1131,18 +1086,12 @@ const styles = StyleSheet.create({
   countLabel: { fontSize: 13, flex: 1 },
   saveBtn: { padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
-  cancelBtn: { padding: 14, borderRadius: 12, alignItems: "center" },
+  cancelBtn: { padding: 14, borderRadius: 999, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },
   photoAddBtn: { flexDirection: "row", alignItems: "center", gap: 8, padding: 14, borderRadius: 12, borderWidth: 1.5, borderStyle: "dashed" },
   photoAddText: { fontSize: 14, fontWeight: "500" as const },
   bigPhotoThumb: { width: 90, height: 90, borderRadius: 12 },
   photoDeleteBtn: { position: "absolute", top: 4, right: 4, backgroundColor: "rgba(0,0,0,0.6)", width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  imageViewerOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.95)", justifyContent: "center", alignItems: "center" },
-  fullImage: { width: "100%", height: "80%" },
-  viewerNav: { flexDirection: "row", alignItems: "center", gap: 20, marginTop: 16 },
-  viewerNavBtn: { padding: 8 },
-  viewerCounter: { color: "rgba(255,255,255,0.7)", fontSize: 14 },
-  closeBtn: { position: "absolute", top: 60, right: 20, width: 44, height: 44, backgroundColor: "rgba(255,255,255,0.2)", borderRadius: 22, alignItems: "center", justifyContent: "center" },
   toggleGroup: { flexDirection: "row", borderRadius: 8, overflow: "hidden" },
   toggleBtn: { paddingHorizontal: 12, paddingVertical: 6 },
   toggleBtnText: { fontSize: 13, fontWeight: "600" as const },
