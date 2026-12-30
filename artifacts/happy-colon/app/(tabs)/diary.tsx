@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import { WeightDial } from "@/components/WeightDial";
-import { BowelTrafficLight } from "@/components/BowelTrafficLight";
+import { BowelLights } from "@/components/BowelLights";
 import { useApp, MealEntry, CustomActivity, BowelLog } from "@/context/AppContext";
 import {
   useDateString, formatTimeFromDate, formatDisplayDate,
@@ -138,6 +138,7 @@ export default function DiaryScreen() {
   const [activeEntry, setActiveEntry] = useState<EntryKey | null>(null);
   const [bowelColor, setBowelColor] = useState<BowelLog["color"]>("green");
   const [bowelCount, setBowelCount] = useState("0");
+  const [bowelNotes, setBowelNotes] = useState("");
   const [bowelPhotos, setBowelPhotos] = useState<string[]>([]);
   const [showImageViewer, setShowImageViewer] = useState<string | null>(null);
   const [viewerImages, setViewerImages] = useState<string[]>([]);
@@ -257,6 +258,7 @@ export default function DiaryScreen() {
       setBowelColor(todayBowel?.color ?? "green");
       setBowelCount(String(todayBowel?.count ?? 0));
       setBowelPhotos(todayBowel?.photos ?? []);
+      setBowelNotes(todayBowel?.notes ?? "");
     }
     setActiveEntry(key);
   };
@@ -267,7 +269,7 @@ export default function DiaryScreen() {
       Alert.alert("Invalid count", "Enter a number from 0 to 99.");
       return;
     }
-    await saveBowelLog({ date: today, color: bowelColor, count, photos: bowelPhotos });
+    await saveBowelLog({ date: today, color: bowelColor, count, photos: bowelPhotos, notes: bowelNotes.trim() });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setActiveEntry(null);
   };
@@ -719,7 +721,7 @@ export default function DiaryScreen() {
           {/* BOWEL */}
           {activeEntry === "bowel" && <View>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Bowel movement color</Text>
-            <BowelTrafficLight value={bowelColor} onChange={setBowelColor} />
+            <BowelLights value={bowelColor} onChange={setBowelColor} />
             <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 20 }]}>BM count</Text>
             <View style={[styles.bowelCountRow, { backgroundColor: colors.sectionBg }]}>
               <TouchableOpacity accessibilityLabel="Decrease count" onPress={() => setBowelCount((v) => String(Math.max(0, (parseInt(v, 10) || 0) - 1)))} style={styles.bowelCountButton}>
@@ -747,6 +749,8 @@ export default function DiaryScreen() {
                 </View>
               ))}
             </ScrollView>}
+            <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 20 }]}>Notes</Text>
+            <TextInput accessibilityLabel="Bowel notes" style={[styles.sleepNotesInput, { backgroundColor: colors.inputBg, color: colors.text, marginTop: 6 }]} value={bowelNotes} onChangeText={setBowelNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline numberOfLines={3} maxLength={1000} />
             <View style={styles.modalButtons}>
               <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setActiveEntry(null)}>
                 <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>

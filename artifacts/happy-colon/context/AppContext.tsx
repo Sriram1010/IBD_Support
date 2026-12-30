@@ -52,6 +52,7 @@ export interface BowelLog {
   color: "red" | "yellow" | "green";
   photos: string[];
   count: number;
+  notes?: string;
 }
 
 export interface WeightEntry {

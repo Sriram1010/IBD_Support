@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
-import { BowelTrafficLight } from "@/components/BowelTrafficLight";
+import { BowelLights } from "@/components/BowelLights";
 import { useApp, BowelLog, MealEntry } from "@/context/AppContext";
 import { calcSleepHours, calcSleepHoursNum } from "@/hooks/useDateString";
 import { SimpleTimeInput, parse24h, to24h } from "@/components/WheelPicker";
@@ -104,6 +104,7 @@ export default function CalendarScreen() {
   const [sheetDate, setSheetDate] = useState(todayStr);
   const [bowelColor, setBowelColor] = useState<BowelColor>("green");
   const [bowelCount, setBowelCount] = useState("0");
+  const [bowelNotes, setBowelNotes] = useState("");
   const [showImageViewer, setShowImageViewer] = useState<string | null>(null);
   const [viewerImages, setViewerImages] = useState<string[]>([]);
   const [viewerIndex, setViewerIndex] = useState(0);
@@ -151,6 +152,7 @@ export default function CalendarScreen() {
     const existing = bowelMap[date];
     setBowelColor(existing?.color ?? "green");
     setBowelCount(String(existing?.count ?? 0));
+    setBowelNotes(existing?.notes ?? "");
     setShowDaySheet(true);
   };
 
@@ -256,7 +258,7 @@ export default function CalendarScreen() {
 
   const handleSaveBowelLog = async () => {
     const existing = bowelMap[sheetDate];
-    await saveBowelLog({ date: sheetDate, color: bowelColor, count: Math.max(0, parseInt(bowelCount, 10) || 0), photos: existing?.photos ?? [] });
+    await saveBowelLog({ date: sheetDate, color: bowelColor, count: Math.max(0, parseInt(bowelCount, 10) || 0), photos: existing?.photos ?? [], notes: bowelNotes.trim() });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
@@ -269,7 +271,7 @@ export default function CalendarScreen() {
           const r = await ImagePicker.launchCameraAsync({ quality: 0.8 });
           if (!r.canceled && r.assets[0]) {
             const ex = bowelMap[sheetDate];
-            await saveBowelLog({ date: sheetDate, color: ex?.color ?? bowelColor, count: parseInt(bowelCount, 10) || 0, photos: [...(ex?.photos ?? []), r.assets[0].uri] });
+            await saveBowelLog({ date: sheetDate, color: ex?.color ?? bowelColor, count: parseInt(bowelCount, 10) || 0, photos: [...(ex?.photos ?? []), r.assets[0].uri], notes: bowelNotes.trim() });
           }
         },
       },
@@ -280,7 +282,7 @@ export default function CalendarScreen() {
           const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8, allowsMultipleSelection: true });
           if (!r.canceled) {
             const ex = bowelMap[sheetDate];
-            await saveBowelLog({ date: sheetDate, color: ex?.color ?? bowelColor, count: parseInt(bowelCount, 10) || 0, photos: [...(ex?.photos ?? []), ...r.assets.map((a) => a.uri)] });
+            await saveBowelLog({ date: sheetDate, color: ex?.color ?? bowelColor, count: parseInt(bowelCount, 10) || 0, photos: [...(ex?.photos ?? []), ...r.assets.map((a) => a.uri)], notes: bowelNotes.trim() });
           }
         },
       },
@@ -512,6 +514,7 @@ export default function CalendarScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={[styles.dailyLabel, { color: colors.text }]}>BM — {selectedBowel.color === "green" ? "Normal" : selectedBowel.color === "yellow" ? "Moderate" : "Severe"}</Text>
                 {(selectedBowel.count ?? 0) > 0 && <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{selectedBowel.count} movement{selectedBowel.count !== 1 ? "s" : ""}</Text>}
+                {!!selectedBowel.notes && <Text style={[styles.dailySub, { color: colors.textSecondary }]} numberOfLines={2}>{selectedBowel.notes}</Text>}
               </View>
               <Feather name="chevron-right" size={15} color={colors.placeholder} />
             </TouchableOpacity>
@@ -591,7 +594,7 @@ export default function CalendarScreen() {
       >
         {showImageViewer ? <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={showPhoto} /> : <>
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Bowel Movement Color</Text>
-                  <BowelTrafficLight value={bowelColor} onChange={setBowelColor} />
+                  <BowelLights value={bowelColor} onChange={setBowelColor} />
 
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 12 }]}>BM Count</Text>
                   <View style={[styles.countRow, { backgroundColor: colors.sectionBg }]}>
@@ -604,6 +607,9 @@ export default function CalendarScreen() {
                     </TouchableOpacity>
                     <Text style={[styles.countLabel, { color: colors.textSecondary }]}>bowel movements today</Text>
                   </View>
+
+                  <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 12 }]}>Notes</Text>
+                  <TextInput accessibilityLabel="Bowel notes" style={{ backgroundColor: colors.inputBg, color: colors.text, borderRadius: 14, padding: 12, fontSize: 14, minHeight: 70, textAlignVertical: "top", marginBottom: 12 }} value={bowelNotes} onChangeText={setBowelNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline maxLength={1000} />
 
                   <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple, marginBottom: 16 }]} onPress={handleSaveBowelLog}>
                     <Text style={styles.saveText}>Save Log</Text>
