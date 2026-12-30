@@ -5,6 +5,7 @@ import {
   TextInput,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import { router } from "expo-router";
 import Svg, { Path, Circle, Line, Text as SvgText } from "react-native-svg";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
@@ -437,7 +438,9 @@ export default function CalendarScreen() {
           <YearlyView year={viewYear} bowelMap={bowelMap} todayStr={todayStr} selectedDate={selectedDate} colors={colors} onYearChange={(y: number) => { setSelectedDate(null); setViewYear(y); }} onDayTap={handleDayTap} />
         )}
 
-        <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.accent }, viewMode === "daily" && { marginTop: 12 }]} onPress={() => openDaySheet(logDate)}>
+        <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.accent }, viewMode === "daily" && { marginTop: 12 }]}
+          // Today is logged in the Diary; earlier days only have the sheet here.
+          onPress={() => (logDate === todayStr ? router.navigate("/diary") : openDaySheet(logDate))}>
           <Feather name="plus" size={18} color={colors.onGold} />
           <Text style={[styles.logEntryBtnText, { color: colors.onGold }]}>Log Entry for {logDate === todayStr ? "Today" : logDate.slice(5).replace("-", "/")}</Text>
         </TouchableOpacity>

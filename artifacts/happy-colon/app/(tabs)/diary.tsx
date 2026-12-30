@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import { WeightDial } from "@/components/WeightDial";
+import { CustomDiaryCards } from "@/components/CustomDiaryCards";
 import { ExerciseForm, ExerciseList, clockTime, newExerciseEntry } from "@/components/ExerciseEntries";
 import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
 import { useApp, MealEntry, BowelEntry, bowelEntries, ExerciseEntry, exerciseEntries } from "@/context/AppContext";
@@ -471,6 +472,11 @@ export default function DiaryScreen() {
               </Pressable>
             ))}
           </View>
+          <CustomDiaryCards
+            today={today}
+            takenNames={Object.values(ENTRY_STYLE).map((entry) => entry.title)}
+            tileStyles={{ grid: styles.entryGrid, tile: styles.entryTile, icon: styles.entryTileIcon, title: styles.entryTileTitle, value: styles.entryTileValue }}
+          />
         </AutoHideScrollView>
 
         <FloatingCard
@@ -971,8 +977,8 @@ const styles = StyleSheet.create({
   entryTile: { width: "48%", flexGrow: 1, minHeight: 152, borderRadius: 30, padding: 16, justifyContent: "space-between" },
   entryTileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
   entryTileIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
-  entryTileTitle: { fontSize: 13, fontWeight: "600" as const },
-  entryTileValue: { fontSize: 22, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5, marginTop: 2 },
+  entryTileTitle: { fontSize: 21, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5 },
+  entryTileValue: { fontSize: 13, fontWeight: "600" as const, marginTop: 3 },
   emptyState: { alignItems: "center", paddingVertical: 19, gap: 8 },
   emptyText: { fontSize: 12, textAlign: "center", lineHeight: 17 },
   modalTimeRow: { flexDirection: "row", alignItems: "center" },
