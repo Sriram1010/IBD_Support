@@ -13,8 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
-import { BowelLights } from "@/components/BowelLights";
-import { useApp, BowelLog, MealEntry } from "@/context/AppContext";
+import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
+import { useApp, BowelLog, BowelEntry, bowelEntries, MealEntry } from "@/context/AppContext";
 import { calcSleepHours, calcSleepHoursNum } from "@/hooks/useDateString";
 import { SimpleTimeInput, parse24h, to24h } from "@/components/WheelPicker";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
@@ -102,9 +102,7 @@ export default function CalendarScreen() {
   const [selectedDate, setSelectedDate] = useState(todayStr);
   const [showDaySheet, setShowDaySheet] = useState(false);
   const [sheetDate, setSheetDate] = useState(todayStr);
-  const [bowelColor, setBowelColor] = useState<BowelColor>("green");
-  const [bowelCount, setBowelCount] = useState("0");
-  const [bowelNotes, setBowelNotes] = useState("");
+  const [bowelDraft, setBowelDraft] = useState<BowelEntry | null>(null);
   const [showImageViewer, setShowImageViewer] = useState<string | null>(null);
   const [viewerImages, setViewerImages] = useState<string[]>([]);
   const [viewerIndex, setViewerIndex] = useState(0);
@@ -127,7 +125,7 @@ export default function CalendarScreen() {
 
   const {
     meals, waterEntries, sleepLogs, bowelLogs, weightLogs,
-    saveBowelLog, deleteBowelPhoto,
+    saveBowelEntry, deleteBowelEntry,
     waterGoalMl, sleepGoalHours, weightGoalKg,
     addWaterEntry, deleteWaterEntry, updateWaterEntry,
     addSleepLog, updateSleepLog,
@@ -149,10 +147,7 @@ export default function CalendarScreen() {
 
   const openDaySheet = (date: string) => {
     setSheetDate(date);
-    const existing = bowelMap[date];
-    setBowelColor(existing?.color ?? "green");
-    setBowelCount(String(existing?.count ?? 0));
-    setBowelNotes(existing?.notes ?? "");
+    setBowelDraft(null);
     setShowDaySheet(true);
   };
 
@@ -256,47 +251,6 @@ export default function CalendarScreen() {
     ]);
   };
 
-  const handleSaveBowelLog = async () => {
-    const existing = bowelMap[sheetDate];
-    await saveBowelLog({ date: sheetDate, color: bowelColor, count: Math.max(0, parseInt(bowelCount, 10) || 0), photos: existing?.photos ?? [], notes: bowelNotes.trim() });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  };
-
-  const handleAddPhoto = async () => {
-    Alert.alert("Add Photo", "Choose source", [
-      {
-        text: "Camera", onPress: async () => {
-          const cp = await ImagePicker.requestCameraPermissionsAsync();
-          if (cp.status !== "granted") { Alert.alert("Permission needed", "Camera access required."); return; }
-          const r = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-          if (!r.canceled && r.assets[0]) {
-            const ex = bowelMap[sheetDate];
-            await saveBowelLog({ date: sheetDate, color: ex?.color ?? bowelColor, count: parseInt(bowelCount, 10) || 0, photos: [...(ex?.photos ?? []), r.assets[0].uri], notes: bowelNotes.trim() });
-          }
-        },
-      },
-      {
-        text: "Photo Library", onPress: async () => {
-          const gp = await ImagePicker.requestMediaLibraryPermissionsAsync();
-          if (gp.status !== "granted") { Alert.alert("Permission needed", "Library access required."); return; }
-          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8, allowsMultipleSelection: true });
-          if (!r.canceled) {
-            const ex = bowelMap[sheetDate];
-            await saveBowelLog({ date: sheetDate, color: ex?.color ?? bowelColor, count: parseInt(bowelCount, 10) || 0, photos: [...(ex?.photos ?? []), ...r.assets.map((a) => a.uri)], notes: bowelNotes.trim() });
-          }
-        },
-      },
-      { text: "Cancel", style: "cancel" },
-    ]);
-  };
-
-  const handleDeletePhoto = (uri: string) => {
-    Alert.alert("Delete photo?", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteBowelPhoto(sheetDate, uri) },
-    ]);
-  };
-
   const showPhoto = (i: number) => { setViewerIndex(i); setShowImageViewer(viewerImages[i]); };
   const openPhotoViewer = (photos: string[], startIdx: number) => {
     setViewerImages(photos); setViewerIndex(startIdx); setShowImageViewer(photos[startIdx]);
@@ -310,7 +264,6 @@ export default function CalendarScreen() {
   const nextMonth = () => { if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); } else setViewMonth((m) => m + 1); };
 
   const sheetLog = bowelMap[sheetDate];
-  const sheetPhotos = sheetLog?.photos ?? [];
   const selectedMeals = meals.filter((m) => m.date === selectedDate);
   const selectedWater = waterEntries.filter((w) => w.date === selectedDate).reduce((s, w) => s + w.amountMl, 0);
   const selectedSleep = sleepLogs.find((s) => s.date === selectedDate);
@@ -513,7 +466,7 @@ export default function CalendarScreen() {
               <View style={[styles.bowelDot, { backgroundColor: bowelDotColor(selectedBowel.color) }]} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.dailyLabel, { color: colors.text }]}>BM — {selectedBowel.color === "green" ? "Normal" : selectedBowel.color === "yellow" ? "Moderate" : "Severe"}</Text>
-                {(selectedBowel.count ?? 0) > 0 && <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{selectedBowel.count} movement{selectedBowel.count !== 1 ? "s" : ""}</Text>}
+                {selectedBowel.count > 0 && <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{selectedBowel.count} movement{selectedBowel.count !== 1 ? "s" : ""}</Text>}
                 {!!selectedBowel.notes && <Text style={[styles.dailySub, { color: colors.textSecondary }]} numberOfLines={2}>{selectedBowel.notes}</Text>}
               </View>
               <Feather name="chevron-right" size={15} color={colors.placeholder} />
@@ -586,52 +539,26 @@ export default function CalendarScreen() {
       {/* DAY SHEET */}
       <FloatingCard
         visible={showDaySheet}
-        onClose={() => { setShowImageViewer(null); setShowDaySheet(false); }}
-        onBack={showImageViewer ? () => setShowImageViewer(null) : undefined}
-        title={showImageViewer ? "Photos" : new Date(sheetDate + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
+        onClose={() => { setShowImageViewer(null); setBowelDraft(null); setShowDaySheet(false); }}
+        onBack={showImageViewer ? () => setShowImageViewer(null) : bowelDraft ? () => setBowelDraft(null) : undefined}
+        title={showImageViewer ? "Photos" : bowelDraft ? (bowelDraft.id ? "Edit entry" : "Add entry") : new Date(sheetDate + "T12:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
         icon="calendar"
         tint="sand"
       >
         {showImageViewer ? <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={showPhoto} /> : <>
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Bowel Movement Color</Text>
-                  <BowelLights value={bowelColor} onChange={setBowelColor} />
-
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 12 }]}>BM Count</Text>
-                  <View style={[styles.countRow, { backgroundColor: colors.sectionBg }]}>
-                    <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.border }]} onPress={() => setBowelCount((v) => String(Math.max(0, (parseInt(v, 10) || 0) - 1)))}>
-                      <Feather name="minus" size={18} color={colors.text} />
-                    </TouchableOpacity>
-                    <TextInput style={[styles.countInput, { color: colors.text }]} value={bowelCount} onChangeText={(v) => setBowelCount(v.replace(/[^0-9]/g, ""))} keyboardType="numeric" maxLength={2} />
-                    <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.purple }]} onPress={() => setBowelCount((v) => String(Math.min(30, (parseInt(v, 10) || 0) + 1)))}>
-                      <Feather name="plus" size={18} color="#fff" />
-                    </TouchableOpacity>
-                    <Text style={[styles.countLabel, { color: colors.textSecondary }]}>bowel movements today</Text>
-                  </View>
-
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 12 }]}>Notes</Text>
-                  <TextInput accessibilityLabel="Bowel notes" style={{ backgroundColor: colors.inputBg, color: colors.text, borderRadius: 14, padding: 12, fontSize: 14, minHeight: 70, textAlignVertical: "top", marginBottom: 12 }} value={bowelNotes} onChangeText={setBowelNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline maxLength={1000} />
-
-                  <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple, marginBottom: 16 }]} onPress={handleSaveBowelLog}>
-                    <Text style={styles.saveText}>Save Log</Text>
-                  </TouchableOpacity>
-
-                  <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Stool Photos</Text>
-                  <TouchableOpacity style={[styles.photoAddBtn, { backgroundColor: colors.sectionBg, borderColor: colors.border }]} onPress={handleAddPhoto}>
-                    <Feather name="camera" size={18} color={colors.goldText} />
-                    <Text style={[styles.photoAddText, { color: colors.goldText }]}>Add Stool Photos</Text>
-                  </TouchableOpacity>
-                  {sheetPhotos.length > 0 && (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }}>
-                      {sheetPhotos.map((uri, idx) => (
-                        <TouchableOpacity key={uri} style={{ marginRight: 10 }} onPress={() => openPhotoViewer(sheetPhotos, idx)}>
-                          <Image source={{ uri }} style={styles.bigPhotoThumb} />
-                          <TouchableOpacity style={styles.photoDeleteBtn} onPress={() => handleDeletePhoto(uri)}>
-                            <Feather name="x" size={12} color="#fff" />
-                          </TouchableOpacity>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  )}
+          {bowelDraft ? (
+            <BowelForm entry={bowelDraft} onCancel={() => setBowelDraft(null)}
+              onSave={(entry) => { saveBowelEntry(sheetDate, entry); setBowelDraft(null); }} />
+          ) : (
+            // As with water, only today's entries can be edited.
+            <BowelList
+              entries={bowelEntries(bowelMap[sheetDate])}
+              onAdd={() => setBowelDraft({ ...newBowelEntry(), ...(sheetDate === todayStr ? {} : { time: "" }) })}
+              onEdit={sheetDate === todayStr ? setBowelDraft : undefined}
+              onDelete={(entry) => deleteBowelEntry(sheetDate, entry.id)}
+              onPhotos={(photos) => openPhotoViewer(photos, 0)}
+            />
+          )}
         </>}
       </FloatingCard>
 

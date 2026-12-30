@@ -46,6 +46,16 @@ export interface ExerciseLog {
   customActivities?: CustomActivity[];
 }
 
+export interface BowelEntry {
+  id: string;
+  /** HH:mm, or empty for records saved before times were kept. */
+  time: string;
+  color: "red" | "yellow" | "green";
+  notes: string;
+  photos: string[];
+}
+
+/** One day. `color`, `count`, `photos` and `notes` summarise `entries`. */
 export interface BowelLog {
   id: string;
   date: string;
@@ -53,6 +63,18 @@ export interface BowelLog {
   photos: string[];
   count: number;
   notes?: string;
+  entries?: BowelEntry[];
+}
+
+/** The day's movements, including days saved as a single summary. */
+export function bowelEntries(log?: BowelLog): BowelEntry[] {
+  if (!log) return [];
+  if (log.entries) return log.entries;
+  const total = log.count || (log.notes || log.photos.length ? 1 : 0);
+  return Array.from({ length: total }, (_, i) => ({
+    id: `${log.id}-${i}`, time: "", color: log.color,
+    notes: i === 0 ? log.notes ?? "" : "", photos: i === 0 ? log.photos : [],
+  }));
 }
 
 export interface WeightEntry {
@@ -169,8 +191,9 @@ interface AppContextType {
   addSleepLog: (log: Omit<SleepLog, "id">) => Promise<void>;
   updateSleepLog: (id: string, log: Partial<SleepLog>) => Promise<void>;
   saveExerciseLog: (log: Omit<ExerciseLog, "id">) => Promise<void>;
-  saveBowelLog: (log: Omit<BowelLog, "id">) => Promise<void>;
-  deleteBowelPhoto: (date: string, photoUri: string) => Promise<void>;
+  /** Adds, or replaces the entry with the same id. */
+  saveBowelEntry: (date: string, entry: BowelEntry) => Promise<void>;
+  deleteBowelEntry: (date: string, id: string) => Promise<void>;
   saveWeightEntry: (entry: Omit<WeightEntry, "id">) => Promise<void>;
   deleteWeightEntry: (id: string) => Promise<void>;
   addFoodTrigger: (t: Omit<FoodTrigger, "id">) => Promise<void>;
@@ -413,21 +436,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const saveBowelLog = useCallback(async (log: Omit<BowelLog, "id">) => {
-    const n: BowelLog = { ...log, id: generateId() };
+  const changeBowelDay = useCallback((date: string, change: (list: BowelEntry[]) => BowelEntry[]) => {
     setBowelLogs((p) => {
-      const idx = p.findIndex((b) => b.date === log.date);
-      const u = idx >= 0 ? p.map((b, i) => i === idx ? n : b) : [...p, n];
+      const old = p.find((b) => b.date === date);
+      const entries = change(bowelEntries(old)).sort((a, b) => a.time.localeCompare(b.time));
+      const others = p.filter((b) => b.date !== date);
+      // The day takes its most severe colour.
+      const color = entries.some((e) => e.color === "red") ? "red" : entries.some((e) => e.color === "yellow") ? "yellow" : "green";
+      const u: BowelLog[] = entries.length === 0 ? others : [...others, {
+        id: old?.id ?? generateId(), date, color, count: entries.length, entries,
+        photos: entries.flatMap((e) => e.photos),
+        notes: entries.map((e) => e.notes).filter(Boolean).join(" · "),
+      }];
       saveData(STORAGE_KEYS.BOWEL, u); return u;
     });
   }, []);
 
-  const deleteBowelPhoto = useCallback(async (date: string, photoUri: string) => {
-    setBowelLogs((p) => {
-      const u = p.map((b) => b.date === date ? { ...b, photos: b.photos.filter((ph) => ph !== photoUri) } : b);
-      saveData(STORAGE_KEYS.BOWEL, u); return u;
-    });
-  }, []);
+  const saveBowelEntry = useCallback(async (date: string, entry: BowelEntry) => {
+    const saved = { ...entry, id: entry.id || generateId() };
+    changeBowelDay(date, (list) => entry.id ? list.map((e) => (e.id === entry.id ? saved : e)) : [...list, saved]);
+  }, [changeBowelDay]);
+
+  const deleteBowelEntry = useCallback(async (date: string, id: string) => {
+    changeBowelDay(date, (list) => list.filter((e) => e.id !== id));
+  }, [changeBowelDay]);
 
   const saveWeightEntry = useCallback(async (entry: Omit<WeightEntry, "id">) => {
     const n: WeightEntry = { ...entry, id: generateId() };
@@ -637,7 +669,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addMeal, updateMeal, deleteMeal,
         addWaterEntry, deleteWaterEntry, updateWaterEntry,
         addSleepLog, updateSleepLog,
-        saveExerciseLog, saveBowelLog, deleteBowelPhoto,
+        saveExerciseLog, saveBowelEntry, deleteBowelEntry,
         saveWeightEntry, deleteWeightEntry,
         addFoodTrigger, updateFoodTrigger, deleteFoodTrigger,
         addMedication, updateMedication, deleteMedication,

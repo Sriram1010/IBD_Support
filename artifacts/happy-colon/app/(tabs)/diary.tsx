@@ -10,8 +10,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import { WeightDial } from "@/components/WeightDial";
-import { BowelLights } from "@/components/BowelLights";
-import { useApp, MealEntry, CustomActivity, BowelLog } from "@/context/AppContext";
+import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
+import { useApp, MealEntry, CustomActivity, BowelEntry, bowelEntries } from "@/context/AppContext";
 import {
   useDateString, formatTimeFromDate, formatDisplayDate,
   mlToGallons, calcSleepHours, calcSleepHoursNum,
@@ -97,7 +97,7 @@ export default function DiaryScreen() {
     addWaterEntry, deleteWaterEntry, updateWaterEntry,
     addSleepLog, updateSleepLog,
     saveExerciseLog, getTodayExercise,
-    saveBowelLog,
+    saveBowelEntry, deleteBowelEntry,
     saveWeightEntry, deleteWeightEntry, getWeightEntry,
     waterGoalMl, setWaterGoalMl,
     sleepGoalHours, setSleepGoalHours,
@@ -136,10 +136,7 @@ export default function DiaryScreen() {
   const [showWeightGoalModal, setShowWeightGoalModal] = useState(false);
   const [showNutritionGoalModal, setShowNutritionGoalModal] = useState(false);
   const [activeEntry, setActiveEntry] = useState<EntryKey | null>(null);
-  const [bowelColor, setBowelColor] = useState<BowelLog["color"]>("green");
-  const [bowelCount, setBowelCount] = useState("0");
-  const [bowelNotes, setBowelNotes] = useState("");
-  const [bowelPhotos, setBowelPhotos] = useState<string[]>([]);
+  const [bowelDraft, setBowelDraft] = useState<BowelEntry | null>(null);
   const [showImageViewer, setShowImageViewer] = useState<string | null>(null);
   const [viewerImages, setViewerImages] = useState<string[]>([]);
   const [viewerIndex, setViewerIndex] = useState(0);
@@ -248,31 +245,14 @@ export default function DiaryScreen() {
     ]);
   };
   const pickImages = () => selectImages((uris) => setMealImages((prev) => [...prev, ...uris]));
-  const pickBowelPhotos = () => selectImages((uris) => setBowelPhotos((prev) => [...prev, ...uris]));
 
   const tint = useTint();
 
   const openEntry = (key: EntryKey) => {
     closeSteps();
-    if (key === "bowel") {
-      setBowelColor(todayBowel?.color ?? "green");
-      setBowelCount(String(todayBowel?.count ?? 0));
-      setBowelPhotos(todayBowel?.photos ?? []);
-      setBowelNotes(todayBowel?.notes ?? "");
-    }
     setActiveEntry(key);
   };
 
-  const handleSaveBowel = async () => {
-    const count = Number(bowelCount);
-    if (!Number.isInteger(count) || count < 0 || count > 99) {
-      Alert.alert("Invalid count", "Enter a number from 0 to 99.");
-      return;
-    }
-    await saveBowelLog({ date: today, color: bowelColor, count, photos: bowelPhotos, notes: bowelNotes.trim() });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setActiveEntry(null);
-  };
 
   const openAddMeal = () => {
     setEditingMealId(null);
@@ -475,7 +455,7 @@ export default function DiaryScreen() {
     setShowMealModal(false); setShowWaterModal(false); setShowGoalModal(false); setShowSleepSheet(false);
     setShowSleepGoalModal(false); setShowExerciseSheet(false); setShowExerciseGoalModal(false);
     setShowWeightSheet(false); setShowWeightGoalModal(false); setShowNutritionGoalModal(false);
-    setShowImageViewer(null); setEditingWaterId(null);
+    setShowImageViewer(null); setEditingWaterId(null); setBowelDraft(null);
   };
   const closeCard = () => { closeSteps(); setActiveEntry(null); };
   const closeWaterForm = () => { setShowWaterModal(false); setWaterManual(""); setWaterNotes(""); setEditingWaterId(null); };
@@ -483,6 +463,7 @@ export default function DiaryScreen() {
   // The add / edit / goal screen currently showing inside the card, if any.
   const step =
     showImageViewer ? { title: "Photos", back: () => setShowImageViewer(null) }
+    : bowelDraft ? { title: bowelDraft.id ? "Edit entry" : "Add entry", back: () => setBowelDraft(null) }
     : showMealModal ? { title: editingMealId ? "Edit meal" : "Add food", back: () => setShowMealModal(false) }
     : showWaterModal ? { title: "Add water", back: closeWaterForm }
     : showGoalModal ? { title: "Water goal", back: () => setShowGoalModal(false) }
@@ -519,7 +500,7 @@ export default function DiaryScreen() {
               { key: "sleep", value: todaySleep ? `${sleepHoursToday} h` : "Not logged" },
               { key: "weight", value: todayWeight ? weightDisplayStr : "Not logged" },
               { key: "exercise", value: `${totalExerciseMin} min` },
-              { key: "bowel", value: todayBowel ? `${todayBowel.count} today` : "Not logged" },
+              { key: "bowel", value: todayBowel ? `${bowelEntries(todayBowel).length} today` : "Not logged" },
             ] as const).map(({ key, value }) => (
               <Pressable
                 key={key}
@@ -719,50 +700,19 @@ export default function DiaryScreen() {
           </View>}
 
           {/* BOWEL */}
-          {activeEntry === "bowel" && <View>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Bowel movement color</Text>
-            <BowelLights value={bowelColor} onChange={setBowelColor} />
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 20 }]}>BM count</Text>
-            <View style={[styles.bowelCountRow, { backgroundColor: colors.sectionBg }]}>
-              <TouchableOpacity accessibilityLabel="Decrease count" onPress={() => setBowelCount((v) => String(Math.max(0, (parseInt(v, 10) || 0) - 1)))} style={styles.bowelCountButton}>
-                <Feather name="minus" size={20} color={colors.text} />
-              </TouchableOpacity>
-              <TextInput accessibilityLabel="Bowel movements today" value={bowelCount} onChangeText={(v) => setBowelCount(v.replace(/[^0-9]/g, ""))}
-                keyboardType="number-pad" maxLength={2} style={[styles.bowelCountInput, { color: colors.text }]} />
-              <TouchableOpacity accessibilityLabel="Increase count" onPress={() => setBowelCount((v) => String(Math.min(99, (parseInt(v, 10) || 0) + 1)))} style={styles.bowelCountButton}>
-                <Feather name="plus" size={20} color={colors.text} />
-              </TouchableOpacity>
-              <Text style={[styles.bowelCountCaption, { color: colors.textSecondary }]}>movements today</Text>
-            </View>
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 20 }]}>Stool photos</Text>
-            <TouchableOpacity onPress={pickBowelPhotos} style={[styles.bowelPhotoButton, { backgroundColor: colors.sectionBg, borderColor: colors.border }]}>
-              <Feather name="camera" size={18} color={colors.goldText} />
-              <Text style={[styles.bowelOptionText, { color: colors.goldText }]}>Add stool photos</Text>
-            </TouchableOpacity>
-            {bowelPhotos.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 12 }}>
-              {bowelPhotos.map((uri, index) => (
-                <View key={`${uri}-${index}`} style={{ marginRight: 10 }}>
-                  <Image source={{ uri }} style={styles.previewImage} />
-                  <TouchableOpacity accessibilityLabel={`Remove photo ${index + 1}`} style={styles.removePhotoBtn} onPress={() => setBowelPhotos((p) => p.filter((_, i) => i !== index))}>
-                    <Feather name="x" size={11} color="#fff" />
-                  </TouchableOpacity>
-                </View>
-              ))}
-            </ScrollView>}
-            <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 20 }]}>Notes</Text>
-            <TextInput accessibilityLabel="Bowel notes" style={[styles.sleepNotesInput, { backgroundColor: colors.inputBg, color: colors.text, marginTop: 6 }]} value={bowelNotes} onChangeText={setBowelNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline numberOfLines={3} maxLength={1000} />
-            <View style={styles.modalButtons}>
-              <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setActiveEntry(null)}>
-                <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity testID="save-bowel-log" style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveBowel}>
-                <Text style={styles.saveText}>Save log</Text>
-              </TouchableOpacity>
-            </View>
-          </View>}
+          {activeEntry === "bowel" && <BowelList
+            entries={bowelEntries(todayBowel)}
+            onAdd={() => setBowelDraft(newBowelEntry())}
+            onEdit={setBowelDraft}
+            onDelete={(entry) => deleteBowelEntry(today, entry.id)}
+            onPhotos={(photos) => openPhotoViewer(photos, 0)}
+          />}
           </>}
 
           {showImageViewer && <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={(n) => { setViewerIndex(n); setShowImageViewer(viewerImages[n]); }} />}
+
+          {bowelDraft && !showImageViewer && <BowelForm entry={bowelDraft} onCancel={() => setBowelDraft(null)}
+            onSave={(entry) => { saveBowelEntry(today, entry); setBowelDraft(null); }} />}
 
         {/* ADD/EDIT MEAL MODAL */}
         {showMealModal && <>
@@ -1165,12 +1115,6 @@ const styles = StyleSheet.create({
   entryTileIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   entryTileTitle: { fontSize: 13, fontWeight: "600" as const },
   entryTileValue: { fontSize: 22, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5, marginTop: 2 },
-  bowelOptionText: { fontSize: 14, fontWeight: "500", flex: 1 },
-  bowelCountRow: { flexDirection: "row", alignItems: "center", borderRadius: 12, padding: 8, gap: 8 },
-  bowelCountButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
-  bowelCountInput: { width: 38, textAlign: "center", fontSize: 20, fontWeight: "600" },
-  bowelCountCaption: { fontSize: 12, flex: 1 },
-  bowelPhotoButton: { borderWidth: 1, borderStyle: "dashed", borderRadius: 12, minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10, marginTop: 6 },
   emptyState: { alignItems: "center", paddingVertical: 19, gap: 8 },
   emptyText: { fontSize: 12, textAlign: "center", lineHeight: 17 },
   modalTimeRow: { flexDirection: "row", alignItems: "center" },
