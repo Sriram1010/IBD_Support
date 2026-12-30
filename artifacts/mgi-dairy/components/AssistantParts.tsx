@@ -5,49 +5,28 @@ import Colors from "@/constants/colors";
 
 type Palette = typeof Colors.light;
 
-export interface SummarySegment {
-  key: string;
-  label: string;
-  logged: boolean;
-  detail: string;
-}
-
-export function HealthSummary({ colors, segments, onOpenDiary }: { colors: Palette; segments: SummarySegment[]; onOpenDiary: () => void }) {
-  const loggedCount = segments.filter((s) => s.logged).length;
-  const segColors = [colors.leaf, colors.teal, colors.gold, colors.coral];
+export function HealthSummary({ colors, severities, sentence, onOpenDiary }: { colors: Palette; severities: (string | undefined)[]; sentence: string; onOpenDiary: () => void }) {
   return (
     <TouchableOpacity
       testID="assistant-health-summary"
       accessibilityRole="button"
-      accessibilityLabel="Open today's diary"
+      accessibilityLabel={`Today's summary. ${sentence} Open diary`}
       activeOpacity={0.85}
       onPress={onOpenDiary}
       style={[s.summary, { backgroundColor: colors.card, borderColor: colors.border }]}
     >
       <View style={s.summaryTop}>
-        <Text style={[s.summaryTitle, { color: colors.text }]}>Today's log</Text>
-        <View style={[s.todayChip, { backgroundColor: colors.leafLight }]}>
-          <Text style={[s.todayChipText, { color: colors.leaf }]}>Today</Text>
+        <Text style={[s.summaryTitle, { color: colors.text }]}>Health summary</Text>
+        <View style={[s.todayChip, { backgroundColor: colors.inputBg }]}>
+          <Text style={[s.todayChipText, { color: colors.textSecondary }]}>Today</Text>
         </View>
       </View>
       <View style={s.segRow}>
-        {segments.map((seg, i) => (
-          <View key={seg.key} style={[s.seg, { backgroundColor: seg.logged ? segColors[i % segColors.length] : colors.progressTrack }]} />
+        {(severities.length ? severities : [undefined]).map((level, i) => (
+          <View key={i} style={[s.seg, { backgroundColor: level === "Severe" ? colors.destructive : level === "Moderate" ? colors.warning : level === "Mild" || level === "fine" ? colors.success : colors.progressTrack }]} />
         ))}
       </View>
-      <View style={s.segLabels}>
-        {segments.map((seg) => (
-          <View key={seg.key} style={s.segLabel}>
-            <Text style={[s.segName, { color: seg.logged ? colors.text : colors.textSecondary }]} numberOfLines={1}>{seg.label}</Text>
-            <Text style={[s.segDetail, { color: colors.textSecondary }]} numberOfLines={1}>{seg.detail}</Text>
-          </View>
-        ))}
-      </View>
-      <Text style={[s.summaryFoot, { color: colors.textSecondary }]}>
-        {loggedCount === 0
-          ? "Nothing logged yet today. Tap to open your diary."
-          : `${loggedCount} of ${segments.length} areas logged today. A record, not a score.`}
-      </Text>
+      <Text style={[s.summaryFoot, { color: colors.textSecondary }]}>{sentence}</Text>
     </TouchableOpacity>
   );
 }
@@ -99,17 +78,13 @@ const s = StyleSheet.create({
   todayChipText: { fontSize: 11, fontWeight: "800" },
   segRow: { flexDirection: "row", gap: 4, marginTop: 13 },
   seg: { flex: 1, height: 7, borderRadius: 4 },
-  segLabels: { flexDirection: "row", gap: 4, marginTop: 8 },
-  segLabel: { flex: 1 },
-  segName: { fontSize: 11, fontWeight: "700" },
-  segDetail: { fontSize: 10, marginTop: 1 },
-  summaryFoot: { fontSize: 11, marginTop: 10, lineHeight: 15 },
+  summaryFoot: { fontSize: 12.5, marginTop: 10, lineHeight: 18 },
   cardRow: { flexDirection: "row", gap: 8 },
   card: { flex: 1, borderRadius: 18, borderWidth: 2, overflow: "hidden" },
   cardImg: { aspectRatio: 0.74, justifyContent: "space-between", padding: 6 },
   cardImgInner: { borderRadius: 16, width: "100%", height: "100%" },
   cardIcon: { width: 26, height: 26, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  cardLabel: { borderRadius: 11, paddingHorizontal: 8, paddingVertical: 6 },
-  cardTitle: { fontSize: 12, fontWeight: "800" },
+  cardLabel: { borderRadius: 11, paddingHorizontal: 5, paddingVertical: 6 },
+  cardTitle: { fontSize: 11, fontWeight: "800" },
   cardCaption: { fontSize: 9.5, marginTop: 1 },
 });

@@ -11,6 +11,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
+import { TriggerInsights } from "@/components/TriggerInsights";
 import { useApp, BowelLog, MealEntry } from "@/context/AppContext";
 import { calcSleepHours, calcSleepHoursNum } from "@/hooks/useDateString";
 import { SimpleTimeInput, parse24h, to24h } from "@/components/WheelPicker";
@@ -573,6 +574,7 @@ export default function CalendarScreen() {
             </TouchableOpacity>
           )}
         </View>
+        <TriggerInsights colors={colors} />
       </AutoHideScrollView>
 
       {/* DAY SHEET */}

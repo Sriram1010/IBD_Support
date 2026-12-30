@@ -6,6 +6,7 @@ import {
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
+  ScrollViewInstance,
   ScrollViewProps,
   StyleProp,
   StyleSheet,
@@ -16,6 +17,7 @@ import { useColors } from "@/hooks/useColors";
 
 type AutoHideScrollViewProps = ScrollViewProps & {
   fadeDelay?: number;
+  scrollRef?: React.Ref<ScrollViewInstance>;
 };
 
 const MIN_THUMB_HEIGHT = 38;
@@ -26,6 +28,7 @@ export function AutoHideScrollView({
   style,
   contentContainerStyle,
   fadeDelay = 900,
+  scrollRef,
   onLayout,
   onContentSizeChange,
   onScroll,
@@ -138,6 +141,7 @@ export function AutoHideScrollView({
   return (
     <View style={[styles.container, wrapperStyle]} onLayout={handleLayout}>
       <ScrollView
+        ref={scrollRef}
         {...scrollViewProps}
         style={styles.scrollView}
         contentContainerStyle={contentContainerStyle}

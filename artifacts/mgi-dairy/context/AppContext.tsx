@@ -68,6 +68,10 @@ export interface AiLearningEvent {
   outcome: "worked_well" | "mixed" | "did_not_work";
   gutState: string;
   notes?: string;
+  /** Added by the in-chat reaction log. */
+  symptoms?: string[];
+  severity?: "Mild" | "Moderate" | "Severe";
+  onset?: string;
 }
 
 export type FoodCategory = string;

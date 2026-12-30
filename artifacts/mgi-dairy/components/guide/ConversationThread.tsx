@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import type { AiMealAssistantResult } from "@workspace/api-client-react";
@@ -13,14 +13,18 @@ function time(iso: string) {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-export function ConversationThread({ conversationId, colors, onOpenResult, onRetry, retryingId }: {
+export function ConversationThread({ conversationId, colors, renderResult, onLatestQuestion, onRetry, retryingId }: {
   conversationId: string;
   colors: Palette;
-  onOpenResult: (r: AiMealAssistantResult) => void;
+  renderResult: (r: AiMealAssistantResult) => React.ReactNode;
+  onLatestQuestion: (y: number) => void;
   onRetry: (m: AiConversationMessage) => void;
   retryingId: string | null;
 }) {
   const t = useConversationThread(conversationId);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const latestQuestionId = [...t.messages].reverse().find((m) => m.role === "USER")?.id;
+  const latestAnswerId = [...t.messages].reverse().find((m) => m.role !== "USER" && m.metadata?.result)?.id;
 
   if (t.isLoading) {
     return (
@@ -59,7 +63,7 @@ export function ConversationThread({ conversationId, colors, onOpenResult, onRet
           const failed = m.status === "FAILED" || stale;
           const req = m.metadata?.request;
           return (
-            <View testID={`thread-message-${m.id}`} key={m.id} style={st.userCol}>
+            <View testID={`thread-message-${m.id}`} key={m.id} style={st.userCol} onLayout={m.id === latestQuestionId ? (e) => onLatestQuestion(e.nativeEvent.layout.y) : undefined}>
               <View style={[st.userBubble, { backgroundColor: failed ? colors.destructive + "12" : colors.leafLight, borderColor: failed ? colors.destructive + "50" : "transparent" }]}>
                 {req?.imageAttached && <View style={st.photoTag}><Feather name="image" size={12} color={colors.teal} /><Text style={[st.photoTagText, { color: colors.teal }]}>Photo not saved</Text></View>}
                 <Text style={[st.userText, { color: colors.text }]}>{m.content || req?.prompt || (req?.imageAttached ? "Photo check" : "Question")}</Text>
@@ -78,6 +82,7 @@ export function ConversationThread({ conversationId, colors, onOpenResult, onRet
         }
         const r = m.metadata?.result;
         const care = r?.guidanceAction === "seek_care";
+        if (r && (m.id === latestAnswerId || m.id === openId)) return <React.Fragment key={m.id}>{renderResult(r)}</React.Fragment>;
         return (
           <View key={m.id} style={st.aiRow}>
             <View style={[st.avatar, { backgroundColor: care ? colors.destructive + "20" : colors.leafLight }]}><Feather name={care ? "alert-triangle" : "heart"} size={13} color={care ? colors.destructive : colors.leaf} /></View>
@@ -86,7 +91,7 @@ export function ConversationThread({ conversationId, colors, onOpenResult, onRet
                 <>
                   <Text style={[st.aiHead, { color: care ? colors.destructive : colors.text }]}>{r.headline}</Text>
                   <Text style={[st.aiBody, { color: colors.textSecondary }]} numberOfLines={3}>{r.overview}</Text>
-                  <TouchableOpacity testID={`thread-open-${m.id}`} accessibilityRole="button" onPress={() => onOpenResult(r)} style={st.open}>
+                  <TouchableOpacity testID={`thread-open-${m.id}`} accessibilityRole="button" onPress={() => setOpenId(m.id)} style={st.open}>
                     <Text style={[st.openText, { color: colors.leaf }]}>Open full answer</Text><Feather name="arrow-right" size={14} color={colors.leaf} />
                   </TouchableOpacity>
                 </>

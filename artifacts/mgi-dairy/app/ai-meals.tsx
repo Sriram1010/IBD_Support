@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  TextInput, Alert, Platform, useColorScheme, ActivityIndicator, Image
+  TextInput, Alert, Platform, useColorScheme, ActivityIndicator, Image, type ScrollViewInstance
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { Feather } from "@expo/vector-icons";
@@ -16,12 +16,14 @@ import { useGuideSession } from "@/context/GuideSessionContext";
 import { AccountButton } from "@/components/AccountButton";
 import { ConversationThread } from "@/components/guide/ConversationThread";
 import { HistoryConsentSheet } from "@/components/guide/HistoryConsentSheet";
-import { AiConversationMessage, CONVERSATIONS_ROOT, apiErrorData, errorMessage } from "@/hooks/useConversations";
+import { ResultCard, type Outcome } from "@/components/guide/ResultCard";
+import { ReactionCard } from "@/components/guide/ReactionCard";
+import { AiConversationMessage, CONVERSATIONS_ROOT, apiErrorData, errorMessage, useConversationThread } from "@/hooks/useConversations";
 
 import { useApp as useAppContext } from "@/context/AppContext";
 import Colors from "@/constants/colors";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
-import { HealthSummary, PhotoActionCards, SummarySegment } from "@/components/AssistantParts";
+import { HealthSummary, PhotoActionCards } from "@/components/AssistantParts";
 import { useDateString } from "@/hooks/useDateString";
 
 const foodImg0 = require("@/assets/images/food-action-0.jpg");
@@ -65,7 +67,7 @@ export default function AiMealsScreen() {
   const isGuideTab = pathname === "/" || pathname === "/guide";
 
   const {
-    foodTriggers, meals, symptomLogs, bowelLogs, waterEntries, addMenuItem,
+    foodTriggers, meals, symptomLogs, addMenuItem,
     aiLearningEvents, addAiLearningEvent, clearAiLearningEvents, aiConsentGiven, setAiConsentGiven
   } = useAppContext();
 
@@ -75,9 +77,6 @@ export default function AiMealsScreen() {
   const [prompt, setPrompt] = useState("");
   const [gutState, setGutState] = useState<AiMealAssistantInputGutState>("unknown");
   const [shortcut, setShortcut] = useState<"check" | "reaction" | "ideas">("ideas");
-  const [reactionOutcome, setReactionOutcome] = useState<"worked_well" | "mixed" | "did_not_work" | null>(null);
-  const [reactionNotes, setReactionNotes] = useState("");
-  const [reactionSaved, setReactionSaved] = useState(false);
   const [showContext, setShowContext] = useState(false);
   const today = useDateString();
 
@@ -102,6 +101,19 @@ export default function AiMealsScreen() {
   useEffect(() => {
     if (isSignedIn && typeof linkedConversationId === "string") openConversation(linkedConversationId);
   }, [isSignedIn, linkedConversationId, openConversation]);
+  const thread = useConversationThread(activeConversationId);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const followRef = useRef(false);
+  // One-off jumps so a new answer or form opens at its start rather than its end.
+  const showAnswerRef = useRef(false);
+  const showReactionRef = useRef(false);
+  const jumpTo = (ref: React.MutableRefObject<boolean>, y: number) => {
+    if (!ref.current) return;
+    ref.current = false;
+    followRef.current = false;
+    scrollRef.current?.scrollTo({ y, animated: true });
+  };
+  const followLatest = useCallback(() => { if (followRef.current) scrollRef.current?.scrollToEnd({ animated: true }); }, []);
   // Mirrors the conversation the in-flight request belongs to, so a stale response never lands in another owner's thread.
   const ownerRef = useRef(userId);
   ownerRef.current = userId;
@@ -116,11 +128,6 @@ export default function AiMealsScreen() {
     setPrompt(restore?.retry?.prompt ?? "");
     setImageUri(null); setImageBase64(null); setImageMime(null);
   }, [resetToken]);
-
-  // Learn Card State
-  const [feedbackOutcome, setFeedbackOutcome] = useState<"worked_well" | "mixed" | "did_not_work" | null>(null);
-  const [feedbackNotes, setFeedbackNotes] = useState("");
-  const [feedbackSaved, setFeedbackSaved] = useState(false);
 
   const topPad = Platform.OS === "web" ? 67 + insets.top : insets.top;
   const bottomPad = insets.bottom + 16;
@@ -239,6 +246,9 @@ export default function AiMealsScreen() {
         redFlagSymptomsSet.add("cannot_keep_fluids_down");
       }
     });
+    if (aiLearningEvents.some((e) => e.date === today && e.severity === "Severe" && e.symptoms?.includes("Abdominal pain"))) {
+      redFlagSymptomsSet.add("severe_pain");
+    }
     const redFlagSymptoms = Array.from(redFlagSymptomsSet);
 
     const payload: AiMealAssistantInput = {
@@ -260,6 +270,8 @@ export default function AiMealsScreen() {
     };
 
     const owner = userId;
+    followRef.current = true;
+    setResult(null);
     setPendingRetry(req);
     if (req.messageId) setRetryingId(req.messageId);
     createAssistant.mutate({ data: payload }, {
@@ -267,6 +279,8 @@ export default function AiMealsScreen() {
         if (ownerRef.current !== owner) return;
         setRetryingId(null);
         setPendingRetry(null);
+        followRef.current = false;
+        showAnswerRef.current = true;
         if (data.conversationId && data.conversationId !== activeConversationId) {
           afterResetRef.current = { result: data };
           openConversation(data.conversationId);
@@ -274,9 +288,6 @@ export default function AiMealsScreen() {
         setResult(data);
         setPrompt("");
         setImageUri(null); setImageBase64(null); setImageMime(null);
-        setFeedbackOutcome(null);
-        setFeedbackNotes("");
-        setFeedbackSaved(false);
         queryClient.invalidateQueries({ queryKey: CONVERSATIONS_ROOT });
       },
       onError: (e) => {
@@ -406,67 +417,15 @@ export default function AiMealsScreen() {
     }
   };
 
-  const handleSaveFeedback = async () => {
-    if (!result || !feedbackOutcome) return;
-
-    const mealLabel = result.suggestions?.[0]?.title || result.detectedFoods?.[0] || "Analyzed Meal";
-    const date = new Date().toISOString().split("T")[0];
-
+  const handleSaveFeedback = async (answer: AiMealAssistantResult, outcome: Outcome, notes: string) => {
+    const mealLabel = answer.suggestions?.[0]?.title || answer.detectedFoods?.[0] || "Analyzed Meal";
     try {
-      await addAiLearningEvent({
-        date,
-        mealLabel,
-        outcome: feedbackOutcome,
-        gutState,
-        notes: feedbackNotes.trim()
-      });
-      setFeedbackSaved(true);
-    } catch (e) {
-      Alert.alert("Error", "Could not save learning event.");
-    }
-  };
-
-  const handleSaveReaction = async () => {
-    const latestMeal = meals[meals.length - 1];
-    if (!latestMeal || !reactionOutcome) return;
-    try {
-      await addAiLearningEvent({
-        date: new Date().toISOString().split("T")[0],
-        mealLabel: latestMeal.foodDetails,
-        outcome: reactionOutcome,
-        gutState,
-        notes: reactionNotes.trim(),
-      });
-      setReactionSaved(true);
+      await addAiLearningEvent({ date: today, mealLabel, outcome, gutState, notes });
+      return true;
     } catch {
-      Alert.alert("Storage Error", "Could not save your reaction. Please try again.");
+      Alert.alert("Error", "Could not save learning event.");
+      return false;
     }
-  };
-
-  const getActionColors = (action: string) => {
-    switch (action) {
-      case "eat": return { bg: colors.success + "20", text: colors.success };
-      case "limit": return { bg: colors.warning + "20", text: colors.warning };
-      case "swap": return { bg: colors.warning + "20", text: colors.warning };
-      case "avoid": return { bg: colors.destructive + "20", text: colors.destructive };
-      case "observe": return { bg: colors.purple + "20", text: colors.purple };
-      case "seek_care": return { bg: colors.destructive + "20", text: colors.destructive };
-      default: return { bg: colors.border, text: colors.textSecondary };
-    }
-  };
-
-  const getFitColors = (fit: string) => {
-    switch (fit) {
-      case "good_fit": return { bg: colors.success + "20", text: colors.success };
-      case "use_caution": return { bg: colors.warning + "20", text: colors.warning };
-      case "high_caution": return { bg: colors.destructive + "20", text: colors.destructive };
-      case "unclear": return { bg: colors.border, text: colors.textSecondary };
-      default: return { bg: colors.border, text: colors.textSecondary };
-    }
-  };
-
-  const formatFitLevel = (fit: string) => {
-    return fit.split("_").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
   };
 
   // -------------------------------------------------------------
@@ -546,19 +505,25 @@ export default function AiMealsScreen() {
   // MAIN FLOW
   // -------------------------------------------------------------
   const todaysMeals = meals.filter((m) => m.date === today);
-  const todaysSymptoms = symptomLogs.filter((s) => s.date === today);
-  const todaysBowel = bowelLogs.find((b) => b.date === today);
-  const todaysWater = waterEntries.filter((w) => w.date === today).reduce((sum, w) => sum + w.amountMl, 0);
-  const summarySegments: SummarySegment[] = [
-    { key: "meals", label: "Meals", logged: todaysMeals.length > 0, detail: todaysMeals.length > 0 ? `${todaysMeals.length} logged` : "None yet" },
-    { key: "checkin", label: "Check-in", logged: todaysSymptoms.length > 0, detail: todaysSymptoms.length > 0 ? `${todaysSymptoms.length} saved` : "None yet" },
-    { key: "bowel", label: "Bowel", logged: !!todaysBowel, detail: todaysBowel ? `${todaysBowel.count} logged` : "None yet" },
-    { key: "water", label: "Water", logged: todaysWater > 0, detail: todaysWater > 0 ? `${todaysWater} ml` : "None yet" },
-  ];
+  const todaysReactions = aiLearningEvents.filter((e) => e.date === today);
+  const severities = todaysReactions.map((e) => e.severity ?? (e.outcome === "worked_well" ? "fine" : e.outcome === "mixed" ? "Mild" : "Moderate"));
+  const symptomNames = Array.from(new Set(todaysReactions.flatMap((e) => e.symptoms ?? []))).slice(0, 3);
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const summarySentence = todaysMeals.length === 0 && todaysReactions.length === 0
+    ? "Nothing logged yet today. Log a meal or a reaction to build your summary."
+    : `${plural(todaysMeals.length, "meal")} and ${plural(todaysReactions.length, "reaction")} logged.${symptomNames.length ? ` You noted ${symptomNames.join(", ").toLowerCase()}.` : ""}`;
 
   const selectAsk = () => { setShortcut("ideas"); setMode("suggestions"); };
   const selectCheck = () => { setShortcut("check"); setMode("scan"); };
-  const isReaction = shortcut === "reaction" && !result;
+  const openReaction = () => { followRef.current = false; showReactionRef.current = !isReaction; setShortcut("reaction"); };
+  const isReaction = shortcut === "reaction";
+  const inChat = !!(isSignedIn && activeConversationId);
+  const startNew = () => { setShowContext(false); selectAsk(); setResult(null); newConversation(); };
+  const answerInThread = thread.messages.some((x) => x.id === result?.assistantMessageId);
+  const sending = createAssistant.isPending ? pendingRetry : null;
+  const renderResult = (answer: AiMealAssistantResult) => (
+    <ResultCard key={answer.assistantMessageId} result={answer} colors={colors} onAddSuggestion={handleAddSuggestion} onSaveFeedback={handleSaveFeedback} />
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background, paddingTop: topPad }]}>
@@ -570,13 +535,12 @@ export default function AiMealsScreen() {
             </TouchableOpacity>
           )}
           <TouchableOpacity testID="assistant-history" accessibilityRole="button" accessibilityLabel="Conversation history" onPress={() => router.push("/history")} style={styles.headerBtn}>
-            <Feather name="clock" size={20} color={colors.text} />
+            <Feather name="menu" size={21} color={colors.text} />
           </TouchableOpacity>
           {isGuideTab && <AccountButton color={colors.text} accent={colors.leaf} />}
         </View>
         <View style={styles.headerCenter}>
           <Text style={[styles.headerTitle, { color: colors.text }]}>Happy Colon</Text>
-          <Text style={[styles.headerSub, { color: colors.teal }]}>Food companion</Text>
         </View>
         <View style={[styles.headerActions, { justifyContent: "flex-end" }]}>
           <TouchableOpacity
@@ -622,106 +586,69 @@ export default function AiMealsScreen() {
             }}
             style={styles.headerBtn}
           >
-            <Feather name="shield" size={20} color={colors.teal} />
+            <Feather name="more-horizontal" size={22} color={colors.text} />
           </TouchableOpacity>
-          <ProfileSettingsButton color={colors.text} />
+          <TouchableOpacity testID="assistant-new-conversation" accessibilityRole="button" accessibilityLabel="New conversation" onPress={startNew} style={styles.headerBtn}>
+            <Feather name="plus" size={22} color={colors.text} />
+          </TouchableOpacity>
         </View>
       </View>
 
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <AutoHideScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1 }} contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}>
-
-          {!result && (
-            <View style={styles.stageContainer}>
-              <HealthSummary colors={colors} segments={summarySegments} onOpenDiary={() => router.push("/diary")} />
-              <PhotoActionCards
-                colors={colors}
-                actions={[
-                  { key: "check", title: "Check food", caption: "Photo or name", icon: "camera", image: foodImg0, selected: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
-                  { key: "recent", title: "Recent logs", caption: "Open calendar", icon: "calendar", image: foodImg1, onPress: () => router.push("/calendar") },
-                  { key: "reaction", title: "Log reaction", caption: "How it sat", icon: "activity", image: foodImg2, selected: shortcut === "reaction", onPress: () => setShortcut("reaction") },
-                ]}
-              />
-
-              {isReaction ? (
-                <View style={[styles.composer, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <View style={styles.composerHeading}>
-                    <View style={[styles.smallIcon, { backgroundColor: colors.tealLight }]}><Feather name="activity" size={19} color={colors.teal} /></View>
-                    <View style={{ flex: 1 }}><Text style={[styles.composerTitle, { color: colors.text }]}>How did it sit?</Text><Text style={[styles.composerHint, { color: colors.textSecondary }]}>A private note for your future guidance</Text></View>
-                  </View>
-                  {meals.length === 0 ? (
-                    <View style={[styles.inlineNotice, { backgroundColor: colors.inputBg }]}>
-                      <Feather name="coffee" size={20} color={colors.teal} />
-                      <Text style={[styles.inlineNoticeText, { color: colors.textSecondary }]}>No meals logged yet. Add a meal in your diary first, or check a food here.</Text>
-                    </View>
-                  ) : reactionSaved ? (
-                    <View style={[styles.inlineNotice, { backgroundColor: colors.tealLight }]}>
-                      <Feather name="check-circle" size={20} color={colors.teal} />
-                      <Text style={[styles.inlineNoticeText, { color: colors.text }]}>Reaction saved on this device.</Text>
-                      <TouchableOpacity onPress={() => { setReactionSaved(false); setReactionOutcome(null); setReactionNotes(""); }} accessibilityLabel="Log another reaction"><Feather name="plus" size={20} color={colors.teal} /></TouchableOpacity>
-                    </View>
-                  ) : (
-                    <>
-                      <Text style={[styles.fieldCaption, { color: colors.textSecondary }]}>MOST RECENT MEAL</Text>
-                      <Text style={[styles.recentMeal, { color: colors.text }]} numberOfLines={2}>{meals[meals.length - 1].foodDetails}</Text>
-                      <View style={styles.feedbackChips}>
-                        {([
-                          { key: "worked_well", label: "Worked well", color: colors.success },
-                          { key: "mixed", label: "Mixed", color: colors.warning },
-                          { key: "did_not_work", label: "Did not work", color: colors.destructive },
-                        ] as const).map((item) => (
-                          <TouchableOpacity key={item.key} onPress={() => setReactionOutcome(item.key)} style={[styles.feedbackChip, { borderColor: reactionOutcome === item.key ? item.color : colors.border, backgroundColor: reactionOutcome === item.key ? item.color + "19" : colors.inputBg }]}>
-                            <Text style={[styles.feedbackChipText, { color: reactionOutcome === item.key ? item.color : colors.textSecondary }]}>{item.label}</Text>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                      <TextInput style={[styles.compactInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, marginTop: 14 }]} placeholder="Private notes (optional) · stays on this device" placeholderTextColor={colors.placeholder} value={reactionNotes} onChangeText={setReactionNotes} multiline />
-                      <TouchableOpacity onPress={handleSaveReaction} disabled={!reactionOutcome} style={[styles.primaryBtn, { backgroundColor: colors.purple, marginTop: 16, opacity: reactionOutcome ? 1 : 0.45 }]}><Text style={[styles.primaryBtnText, { color: colors.background }]}>Save reaction</Text><Feather name="arrow-right" size={17} color={colors.background} /></TouchableOpacity>
-                    </>
-                  )}
-                </View>
-              ) : (
-                <>
-                  {isSignedIn && activeConversationId && (
-                    <ConversationThread conversationId={activeConversationId} colors={colors} onOpenResult={(r) => { setResult(r); setFeedbackOutcome(null); setFeedbackNotes(""); setFeedbackSaved(false); }} onRetry={retrySaved} retryingId={retryingId} />
-                  )}
-                  {!isSignedIn && (
-                    <View style={[styles.inlineNotice, { backgroundColor: colors.leafLight }]}>
-                      <Feather name="lock" size={18} color={colors.leaf} />
-                      <Text style={[styles.inlineNoticeText, { color: colors.text }]}>Sign in to ask the Guide and keep private conversation history. Your Diary works without an account.</Text>
-                      <TouchableOpacity testID="assistant-signin-card" accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 40, justifyContent: "center" }}><Text style={{ color: colors.leaf, fontWeight: "800", fontSize: 13 }}>Sign in</Text></TouchableOpacity>
-                    </View>
-                  )}
-                  {pendingRetry && !createAssistant.isPending && (
-                    <View style={[styles.inlineNotice, { backgroundColor: colors.gold + "22" }]}>
-                      <Feather name={pendingRetry.imageAttached ? "image" : "rotate-cw"} size={18} color={colors.goldText} />
-                      <Text style={[styles.inlineNoticeText, { color: colors.text }]}>
-                        {pendingRetry.imageAttached && !imageBase64 ? "Reattach the photo, then send to retry this saved question." : "Ready to retry your saved question. Editing the text starts a new one."}
-                      </Text>
-                      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel retry" onPress={() => setPendingRetry(null)} style={{ minHeight: 40, justifyContent: "center" }}><Feather name="x" size={18} color={colors.textSecondary} /></TouchableOpacity>
-                    </View>
-                  )}
-                  <View style={styles.bubbleRow}>
-                    <View style={[styles.avatar, { backgroundColor: colors.leafLight }]}>
-                      <Feather name="heart" size={15} color={colors.leaf} />
-                    </View>
-                    <View style={[styles.bubble, { backgroundColor: colors.card, borderColor: colors.borderLight }]}>
-                      <Text style={[styles.bubbleText, { color: colors.text }]}>
-                        {mode === "scan"
-                          ? "Add a photo of your plate with the image button below, and tell me anything I should know. I will weigh it against your safe foods and triggers."
-                          : "What sounds good? Ask about a food or a meal idea, and I will shape it around what you have logged."}
-                      </Text>
-                      <Text style={[styles.bubbleMeta, { color: colors.textSecondary }]}>
-                        Using {foodTriggers.filter(f => f.category === "safe").length} safe foods, {foodTriggers.filter(f => f.category === "trigger" || f.category === "flareup").length} triggers, {Math.min(aiLearningEvents.length, 10)} outcomes
-                      </Text>
-                    </View>
-                  </View>
-                  {mode === "scan" && imageUri && (
-                    <View style={[styles.imagePreviewContainer, styles.userImage]}>
-                      <Image source={{ uri: imageUri }} style={[styles.imagePreview, { borderColor: colors.border }]} />
-                      <TouchableOpacity testID="assistant-remove-photo" accessibilityLabel="Remove photo" style={[styles.removeImageBtn, { backgroundColor: colors.destructive }]} onPress={() => { setImageUri(null); setImageBase64(null); setImageMime(null); }}><Feather name="x" size={19} color={colors.background} /></TouchableOpacity>
-                    </View>
-                  )}
+        <AutoHideScrollView scrollRef={scrollRef} onContentSizeChange={followLatest} onScrollBeginDrag={() => { followRef.current = false; }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1 }} contentContainerStyle={[styles.scrollContent, { paddingBottom: 20 }]}>
+          <View style={styles.stageContainer}>
+            {!inChat && (
+              <>
+                <HealthSummary colors={colors} severities={severities} sentence={summarySentence} onOpenDiary={() => router.push("/diary")} />
+                <PhotoActionCards
+                  colors={colors}
+                  actions={[
+                    { key: "check", title: "Check food", caption: "Photo or name", icon: "camera", image: foodImg0, selected: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
+                    { key: "recent", title: "Recent logs", caption: "Your history", icon: "calendar", image: foodImg1, onPress: () => router.push("/calendar") },
+                    { key: "reaction", title: "Log reaction", caption: "How it sat", icon: "activity", image: foodImg2, selected: isReaction, onPress: openReaction },
+                  ]}
+                />
+              </>
+            )}
+            {inChat && activeConversationId && (
+              <ConversationThread conversationId={activeConversationId} colors={colors} renderResult={renderResult} onLatestQuestion={(y) => jumpTo(showAnswerRef, y + 18)} onRetry={retrySaved} retryingId={retryingId} />
+            )}
+            {result && !answerInThread && renderResult(result)}
+            {sending && !sending.messageId && (
+              <View style={[styles.userBubble, { backgroundColor: colors.leafLight }]}>
+                <Text style={[styles.bubbleText, { color: colors.text }]}>{sending.prompt || "Photo check"}</Text>
+              </View>
+            )}
+            {createAssistant.isPending && (
+              <View style={styles.thinking}><ActivityIndicator size="small" color={colors.leaf} /><Text style={[styles.thinkingText, { color: colors.textSecondary }]}>Looking at your food and history…</Text></View>
+            )}
+            {isReaction && (
+              <View onLayout={(e) => jumpTo(showReactionRef, e.nativeEvent.layout.y + 8)}>
+                <ReactionCard colors={colors} />
+              </View>
+            )}
+            {!isSignedIn && !isReaction && (
+              <View style={[styles.inlineNotice, { backgroundColor: colors.leafLight }]}>
+                <Feather name="lock" size={18} color={colors.leaf} />
+                <Text style={[styles.inlineNoticeText, { color: colors.text }]}>Sign in to ask the Guide and keep your chats private.</Text>
+                <TouchableOpacity testID="assistant-signin-card" accessibilityRole="button" onPress={() => router.push("/sign-in")} style={{ minHeight: 40, justifyContent: "center" }}><Text style={{ color: colors.leaf, fontWeight: "800", fontSize: 13 }}>Sign in</Text></TouchableOpacity>
+              </View>
+            )}
+            {pendingRetry && !createAssistant.isPending && (
+              <View style={[styles.inlineNotice, { backgroundColor: colors.gold + "22" }]}>
+                <Feather name={pendingRetry.imageAttached ? "image" : "rotate-cw"} size={18} color={colors.goldText} />
+                <Text style={[styles.inlineNoticeText, { color: colors.text }]}>
+                  {pendingRetry.imageAttached && !imageBase64 ? "Reattach the photo, then send to retry this saved question." : "Ready to retry your saved question. Editing the text starts a new one."}
+                </Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cancel retry" onPress={() => setPendingRetry(null)} style={{ minHeight: 40, justifyContent: "center" }}><Feather name="x" size={18} color={colors.textSecondary} /></TouchableOpacity>
+              </View>
+            )}
+            {mode === "scan" && imageUri && (
+              <View style={[styles.imagePreviewContainer, styles.userImage]}>
+                <Image source={{ uri: imageUri }} style={[styles.imagePreview, { borderColor: colors.border }]} />
+                <TouchableOpacity testID="assistant-remove-photo" accessibilityLabel="Remove photo" style={[styles.removeImageBtn, { backgroundColor: colors.destructive }]} onPress={() => { setImageUri(null); setImageBase64(null); setImageMime(null); }}><Feather name="x" size={19} color={colors.background} /></TouchableOpacity>
+              </View>
+            )}
                   {showContext && (
                   <View style={[styles.contextPanel, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
                     <View style={styles.contextHeading}><Feather name="sliders" size={16} color={colors.teal} /><Text style={[styles.contextHeadingText, { color: colors.text }]}>Make it yours</Text></View>
@@ -748,253 +675,16 @@ export default function AiMealsScreen() {
                     </View>
                   </View>
                   )}
-                  <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>Gemini receives your prompt, chosen photo, food names, recent meal names, numeric symptoms, urgent flags and outcome labels. Diary symptom and feedback notes are not uploaded automatically, but anything you type in a question is sent and saved to your history. General guidance only, not medical advice.</Text>
-                </>
-              )}
-            </View>
-          )}
-          {result && (
-            <View style={styles.stageContainer}>
-              <TouchableOpacity style={[styles.resetBtn, { backgroundColor: colors.gold + "26" }]} onPress={() => setResult(null)}>
-                <Feather name="arrow-left" size={16} color={colors.purple} />
-                <Text style={[styles.resetBtnText, { color: colors.purple }]}>Ask something else</Text>
-              </TouchableOpacity>
-
-              <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }, result.guidanceAction === "seek_care" && { borderColor: colors.destructive, backgroundColor: colors.destructive + "10" }]}>
-                <View style={styles.resultTopline}><View style={[styles.signalDot, { backgroundColor: getActionColors(result.guidanceAction).text }]} /><Text style={[styles.eyebrow, { color: result.guidanceAction === "seek_care" ? colors.destructive : colors.teal }]}>{result.guidanceAction === "seek_care" ? "IMPORTANT SAFETY GUIDANCE" : "YOUR FOOD GUIDE"}</Text></View>
-
-                <Text style={[styles.resultHeadline, { color: colors.text }, result.guidanceAction === "seek_care" && { color: colors.destructive }]}>{result.headline}</Text>
-                <Text style={[styles.resultOverview, { color: colors.textSecondary }]}>{result.overview}</Text>
-
-                <View style={styles.resultBadges}>
-                  <View style={[styles.badge, { backgroundColor: getActionColors(result.guidanceAction).bg }]}>
-                    <Text style={[styles.badgeText, { color: getActionColors(result.guidanceAction).text }]}>
-                      {result.guidanceAction.toUpperCase().replace("_", " ")}
-                    </Text>
-                  </View>
-                  {result.guidanceAction !== "seek_care" && (
-                    <View style={[styles.badge, { backgroundColor: getFitColors(result.personalFitLevel).bg }]}>
-                      <Text style={[styles.badgeText, { color: getFitColors(result.personalFitLevel).text }]}>
-                        PERSONAL FIT · {formatFitLevel(result.personalFitLevel)}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-
-                {result.guidanceSummary && (
-                  <View style={[styles.summaryBox, { backgroundColor: colors.inputBg }, result.guidanceAction === "seek_care" && { backgroundColor: colors.destructive + "20" }]}>
-                    <Text style={[styles.summaryText, { color: colors.textSecondary }, result.guidanceAction === "seek_care" && { color: colors.destructive, fontWeight: "600" }]}>{result.guidanceSummary}</Text>
-                  </View>
-                )}
-              </View>
-
-              {(result.evidence?.length > 0) && (
-                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
-                  <Text style={[styles.cardTitle, { color: colors.text }]}>Why this answer</Text>
-                  <Text style={[styles.composerHint, { color: colors.textSecondary, marginBottom: 16 }]}>{result.evidence.length} signals considered</Text>
-                  <View style={styles.evidenceList}>
-                    {result.evidence.map((ev, i) => (
-                      <View key={i} style={styles.evidenceItem}>
-                        <View style={styles.evidenceIcon}>
-                          {ev.signal === "support" ? <Feather name="check-circle" size={18} color={colors.success} /> :
-                           ev.signal === "caution" ? <Feather name="alert-triangle" size={18} color={colors.warning} /> :
-                           <Feather name="info" size={18} color={colors.textSecondary} />}
-                        </View>
-                        <View style={styles.evidenceContent}>
-                          <Text style={[styles.evidenceTitle, { color: colors.text }]}>{ev.title}</Text>
-                          <Text style={[styles.evidenceDetail, { color: colors.textSecondary }]}>{ev.detail}</Text>
-                        </View>
-                      </View>
-                    ))}
-                  </View>
-
-                </View>
-              )}
-
-              <View style={[styles.contextUsedRow, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
-                <View style={styles.contextHeading}><Feather name="layers" size={16} color={colors.teal} /><Text style={[styles.contextUsedTitle, { color: colors.text }]}>Context used</Text></View>
-                <Text style={[styles.contextUsedStats, { color: colors.textSecondary }]}>
-                  {result.contextUsed?.safeFoods || 0} safe · {result.contextUsed?.triggerFoods || 0} triggers · {result.contextUsed?.symptomCheckIns || 0} check-ins · {result.contextUsed?.learningEvents || 0} outcomes
-                </Text>
-              </View>
-
-              {((result.detectedFoods && result.detectedFoods.length > 0) || (result.considerations && result.considerations.length > 0) || (result.swaps && result.swaps.length > 0) || (result.watchFor && result.watchFor.length > 0)) && (
-                <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, marginTop: 16 }]}>
-                  {result.detectedFoods && result.detectedFoods.length > 0 && (
-                    <View style={styles.listSection}>
-                      <Text style={[styles.cardTitle, { color: colors.text }]}>On the plate</Text>
-                      {result.detectedFoods.map((f, i) => (
-                        <View key={i} style={styles.listItem}>
-                          <View style={[styles.bullet, { backgroundColor: colors.textSecondary }]} />
-                          <Text style={[styles.listItemText, { color: colors.textSecondary }]}>{f}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {result.watchFor && result.watchFor.length > 0 && (
-                    <View style={[styles.listSection, (result.detectedFoods?.length) ? { marginTop: 16 } : {}]}>
-                      <Text style={[styles.cardTitle, { color: colors.text }]}>Keep an eye on</Text>
-                      {result.watchFor.map((w, i) => (
-                        <View key={i} style={styles.listItem}>
-                          <View style={[styles.bullet, { backgroundColor: colors.warning }]} />
-                          <Text style={[styles.listItemText, { color: colors.textSecondary }]}>{w}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {result.swaps && result.swaps.length > 0 && (
-                    <View style={[styles.listSection, (result.detectedFoods?.length || result.watchFor?.length) ? { marginTop: 16 } : {}]}>
-                      <Text style={[styles.cardTitle, { color: colors.text }]}>What could help</Text>
-                      {result.swaps.map((s, i) => (
-                        <View key={i} style={styles.listItem}>
-                          <View style={[styles.bullet, { backgroundColor: colors.success }]} />
-                          <Text style={[styles.listItemText, { color: colors.textSecondary }]}>{s}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                  {result.considerations && result.considerations.length > 0 && (
-                    <View style={[styles.listSection, (result.detectedFoods?.length || result.watchFor?.length || result.swaps?.length) ? { marginTop: 16 } : {}]}>
-                      <Text style={[styles.cardTitle, { color: colors.text }]}>Considerations</Text>
-                      {result.considerations.map((c, i) => (
-                        <View key={i} style={styles.listItem}>
-                          <View style={[styles.bullet, { backgroundColor: colors.teal }]} />
-                          <Text style={[styles.listItemText, { color: colors.textSecondary }]}>{c}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </View>
-              )}
-
-              {result.suggestions && result.suggestions.length > 0 && (
-                <View style={styles.suggestionsSection}>
-                  <Text style={[styles.sectionTitle, { color: colors.text, marginTop: 8 }]}>Ideas for your table</Text>
-                  {result.suggestions.map((s, i) => (
-                    <View key={i} style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                      <View style={styles.suggestionHeader}>
-                        <Text style={[styles.suggestionTitle, { color: colors.text }]}>{s.title}</Text>
-                        <View style={[styles.badge, { backgroundColor: colors.tealLight }]}>
-                          <Text style={[styles.badgeText, { color: colors.teal }]}>{s.mealType}</Text>
-                        </View>
-                      </View>
-                      <Text style={[styles.suggestionDesc, { color: colors.textSecondary }]}>{s.description}</Text>
-
-                      <Text style={[styles.suggestionSubTitle, { color: colors.text }]}>Ingredients:</Text>
-                      <Text style={[styles.suggestionText, { color: colors.textSecondary }]}>{s.ingredients.join(", ")}</Text>
-
-                      <Text style={[styles.suggestionSubTitle, { color: colors.text }]}>Prep:</Text>
-                      <Text style={[styles.suggestionText, { color: colors.textSecondary }]}>{s.preparation}</Text>
-
-                      <View style={[styles.summaryBox, { backgroundColor: colors.inputBg, marginTop: 12, marginBottom: 16 }]}>
-                        <Text style={[styles.summaryText, { color: colors.textSecondary }]}>{s.rationale}</Text>
-                      </View>
-
-                      <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.purple, paddingVertical: 12 }]} onPress={() => handleAddSuggestion(s)}>
-                        <Feather name="calendar" size={16} color="#fff" />
-                        <Text style={[styles.primaryBtnText, { fontSize: 14, color: colors.background }]}>Add to Menu</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              {/* LEARN STAGE */}
-              <View style={[styles.card, { backgroundColor: colors.surfaceElevated, borderColor: colors.border, marginTop: 24, borderWidth: 2 }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>How did it go?</Text>
-
-                {feedbackSaved ? (
-                  <View style={styles.feedbackSuccess}>
-                    <Feather name="check-circle" size={32} color={colors.success} />
-                    <Text style={[styles.feedbackSuccessTitle, { color: colors.text }]}>Learning Saved</Text>
-                    <Text style={[styles.feedbackSuccessText, { color: colors.textSecondary }]}>
-                      This outcome has been connected to your profile and will shape future guidance.
-                    </Text>
-                  </View>
-                ) : (
-                  <>
-                    <Text style={[styles.feedbackPrompt, { color: colors.text }]}>
-                      {result.learningPrompt || "How did this meal work for you?"}
-                    </Text>
-
-                    <View style={styles.feedbackChips}>
-                      <TouchableOpacity
-                        style={[styles.feedbackChip, feedbackOutcome === "worked_well" && { backgroundColor: colors.success + "20", borderColor: colors.success }]}
-                        onPress={() => setFeedbackOutcome("worked_well")}
-                      >
-                        <Feather name="smile" size={16} color={feedbackOutcome === "worked_well" ? colors.success : colors.textSecondary} />
-                        <Text style={[styles.feedbackChipText, { color: feedbackOutcome === "worked_well" ? colors.success : colors.textSecondary }]}>Worked well</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[styles.feedbackChip, feedbackOutcome === "mixed" && { backgroundColor: colors.warning + "20", borderColor: colors.warning }]}
-                        onPress={() => setFeedbackOutcome("mixed")}
-                      >
-                        <Feather name="meh" size={16} color={feedbackOutcome === "mixed" ? colors.warning : colors.textSecondary} />
-                        <Text style={[styles.feedbackChipText, { color: feedbackOutcome === "mixed" ? colors.warning : colors.textSecondary }]}>Mixed</Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={[styles.feedbackChip, feedbackOutcome === "did_not_work" && { backgroundColor: colors.destructive + "20", borderColor: colors.destructive }]}
-                        onPress={() => setFeedbackOutcome("did_not_work")}
-                      >
-                        <Feather name="frown" size={16} color={feedbackOutcome === "did_not_work" ? colors.destructive : colors.textSecondary} />
-                        <Text style={[styles.feedbackChipText, { color: feedbackOutcome === "did_not_work" ? colors.destructive : colors.textSecondary }]}>Did not work</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {feedbackOutcome && (
-                      <>
-                        <TextInput
-                          style={[styles.input, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, marginTop: 16 }]}
-                          placeholder="Private notes (optional) - stays on this device"
-                          placeholderTextColor={colors.placeholder}
-                          value={feedbackNotes}
-                          onChangeText={setFeedbackNotes}
-                          multiline
-                          numberOfLines={2}
-                        />
-                        <TouchableOpacity
-                          style={[styles.primaryBtn, { backgroundColor: colors.teal, marginTop: 16 }]}
-                          onPress={handleSaveFeedback}
-                        >
-                          <Feather name="save" size={18} color="#fff" />
-                          <Text style={[styles.primaryBtnText, { color: colors.background }]}>Save to Learning History</Text>
-                        </TouchableOpacity>
-                      </>
-                    )}
-                  </>
-                )}
-              </View>
-
-              <Text style={[styles.disclaimer, { color: colors.textSecondary }]}>
-                {result.disclaimer}
-                {"\n"}Not medical advice. Seek emergency care immediately if experiencing severe symptoms.
-              </Text>
-            </View>
-          )}
-
+          </View>
         </AutoHideScrollView>
 
         <View style={[styles.dock, { backgroundColor: colors.background, paddingBottom: isGuideTab ? 8 : bottomPad }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dockChips}>
-            {activeConversationId && (
-              <TouchableOpacity testID="assistant-new-conversation" accessibilityRole="button" onPress={newConversation} style={[styles.dockChip, { backgroundColor: colors.card, borderColor: colors.leaf }]}>
-                <Feather name="plus" size={13} color={colors.leaf} />
-                <Text style={[styles.dockChipText, { color: colors.leaf }]}>New conversation</Text>
-              </TouchableOpacity>
-            )}
-            {result && (
-              <TouchableOpacity testID="assistant-chip-new" onPress={() => setResult(null)} style={[styles.dockChip, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Feather name="rotate-ccw" size={13} color={colors.purple} />
-                <Text style={[styles.dockChipText, { color: colors.text }]}>{activeConversationId ? "Follow-up" : "New question"}</Text>
-              </TouchableOpacity>
-            )}
             {([
-              { key: "ideas", label: "Meal ideas", icon: "message-circle", active: shortcut === "ideas", onPress: () => { selectAsk(); setResult(null); } },
-              { key: "check", label: "Check a photo", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); setResult(null); } },
-              { key: "reaction", label: "Log reaction", icon: "activity", active: shortcut === "reaction", onPress: () => { setShortcut("reaction"); setResult(null); } },
-              { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { setResult(null); if (shortcut === "reaction") selectAsk(); setShowContext((v) => !v); } },
+              { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: selectCheck },
+              { key: "reaction", label: "Log reactions", icon: "activity", active: isReaction, onPress: openReaction },
+              { key: "ideas", label: "Recipe ideas", icon: "coffee", active: false, onPress: () => { selectAsk(); if (!prompt.trim()) setPrompt("Suggest gentle recipe ideas for me"); } },
+              { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { if (isReaction) selectAsk(); setShowContext((v) => !v); followRef.current = true; setTimeout(followLatest, 80); } },
             ] as const).map((c) => (
               <TouchableOpacity key={c.key} testID={`assistant-chip-${c.key}`} accessibilityRole="button" accessibilityState={{ selected: c.active }} onPress={c.onPress} style={[styles.dockChip, { backgroundColor: c.active ? colors.leafLight : colors.card, borderColor: c.active ? colors.leaf : colors.border }]}>
                 <Feather name={c.icon} size={13} color={c.active ? colors.leaf : colors.textSecondary} />
@@ -1002,7 +692,7 @@ export default function AiMealsScreen() {
               </TouchableOpacity>
             ))}
           </ScrollView>
-          {!isReaction && (
+          {(
             <View style={[styles.dockComposer, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <TouchableOpacity testID="assistant-pick-image" accessibilityLabel="Choose food photo" onPress={() => pickImage(false)} style={styles.dockTool}>
                 <Feather name="image" size={20} color={colors.teal} />
@@ -1015,17 +705,20 @@ export default function AiMealsScreen() {
               <TextInput
                 testID="assistant-input"
                 style={[styles.dockInput, { color: colors.text }]}
-                placeholder={mode === "scan" ? "Anything about this food? (optional)" : "Ask about a food or meal..."}
+                placeholder={mode === "scan" ? "Add a photo, or anything to know" : "Ask about food or symptoms"}
                 placeholderTextColor={colors.placeholder}
                 value={prompt}
+                onFocus={() => { if (isReaction) selectAsk(); }}
                 onChangeText={(t) => { setPrompt(t); if (pendingRetry && t.trim() !== pendingRetry.prompt) setPendingRetry(null); }}
                 multiline
+                numberOfLines={Platform.OS === "web" ? 1 : undefined}
               />
               <TouchableOpacity testID="food-guide-submit" accessibilityLabel={mode === "scan" ? "Analyze food" : "Get recipe ideas"} disabled={createAssistant.isPending} onPress={handleGenerate} style={[styles.sendBtn, { backgroundColor: colors.purple, opacity: createAssistant.isPending ? 0.55 : 1 }]}>
                 {createAssistant.isPending ? <ActivityIndicator size="small" color={colors.background} /> : <Feather name="arrow-up" size={20} color={colors.background} />}
               </TouchableOpacity>
             </View>
           )}
+          <Text style={[styles.dockNote, { color: colors.textSecondary }]}>Questions go to Gemini and are saved to your history. Not medical advice.</Text>
         </View>
       </KeyboardAvoidingView>
       <HistoryConsentSheet
@@ -1057,8 +750,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  headerSide: { width: 126 },
-  headerActions: { width: 126, flexDirection: "row", alignItems: "center" },
+  headerSide: { width: 88 },
+  headerActions: { width: 88, flexDirection: "row", alignItems: "center" },
   headerCenter: { flex: 1, alignItems: "center" },
   headerSub: { fontSize: 10, fontWeight: "700" as const, letterSpacing: 0.6, marginTop: 1 },
   bubbleRow: { flexDirection: "row", alignItems: "flex-start", gap: 9, marginTop: 10 },
@@ -1067,6 +760,10 @@ const styles = StyleSheet.create({
   bubbleText: { fontSize: 14, lineHeight: 21 },
   bubbleMeta: { fontSize: 11, marginTop: 8 },
   userImage: { alignSelf: "flex-end", width: "70%" },
+  dockNote: { fontSize: 10, textAlign: "center" },
+  userBubble: { alignSelf: "flex-end", maxWidth: "86%", borderRadius: 18, borderTopRightRadius: 6, paddingHorizontal: 14, paddingVertical: 11 },
+  thinking: { flexDirection: "row", alignItems: "center", gap: 9 },
+  thinkingText: { fontSize: 12.5 },
   dock: { paddingHorizontal: 14, paddingTop: 8, gap: 8 },
   dockChips: { gap: 7, paddingHorizontal: 2 },
   dockChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: 17, borderWidth: 1 },
