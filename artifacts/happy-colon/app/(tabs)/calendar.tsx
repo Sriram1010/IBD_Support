@@ -1,11 +1,11 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   Image, Alert, Platform, useColorScheme,
   TextInput,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import Svg, { Path, Circle, Line, Text as SvgText } from "react-native-svg";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
@@ -111,7 +111,21 @@ export default function CalendarScreen() {
   const [viewerImages, setViewerImages] = useState<string[]>([]);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [trendMetric, setTrendMetric] = useState<TrendMetric>("water");
-  const trendPeriod: TrendPeriod = viewMode;
+  // Yearly starts as twelve tiles; this is true once one of them is opened.
+  const [monthOpen, setMonthOpen] = useState(false);
+  // An opened month in Yearly is charted exactly like Monthly.
+  const trendPeriod: TrendPeriod = viewMode === "yearly" && monthOpen ? "monthly" : viewMode;
+
+  const showCurrentMonth = () => { setViewYear(new Date().getFullYear()); setViewMonth(new Date().getMonth()); };
+  // Coming back to Logs never leaves Monthly on a month browsed earlier.
+  useFocusEffect(useCallback(() => {
+    if (viewMode === "monthly") { showCurrentMonth(); setSelectedDate(null); }
+  }, [viewMode]));
+  const pickYearMonth = (month: number) => {
+    setSelectedDate(null);
+    setMonthOpen(!(monthOpen && month === viewMonth));
+    setViewMonth(month);
+  };
   // The single day on show, or null when the whole week, month or year is.
   const dayDate = viewMode === "daily" ? todayStr : selectedDate;
   const logDate = dayDate ?? todayStr;
@@ -399,8 +413,8 @@ export default function CalendarScreen() {
 
   const longDate = (date: string) => new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   const rangeLabel = dayDate ? (dayDate === todayStr ? "Today" : longDate(dayDate))
-    : viewMode === "weekly" ? "This week"
-    : viewMode === "monthly" ? `${MONTHS[viewMonth]} ${viewYear}`
+    : trendPeriod === "weekly" ? "This week"
+    : trendPeriod === "monthly" ? `${MONTHS[viewMonth]} ${viewYear}`
     : String(viewYear);
 
   const METRIC_LABELS: Record<TrendMetric, string> = {
@@ -420,7 +434,7 @@ export default function CalendarScreen() {
       <View style={[styles.viewTabsRow, { backgroundColor: colors.background }]}>
         <View style={[styles.viewTabs, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {(["daily", "weekly", "monthly", "yearly"] as ViewMode[]).map((mode) => (
-            <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => { setViewMode(mode); setSelectedDate(null); }}>
+            <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => { setViewMode(mode); setSelectedDate(null); setMonthOpen(false); if (mode === "monthly") showCurrentMonth(); }}>
               <Text style={[styles.viewTabText, { color: viewMode === mode ? colors.headerText : colors.textSecondary }]}>{mode.charAt(0).toUpperCase() + mode.slice(1)}</Text>
             </TouchableOpacity>
           ))}
@@ -435,7 +449,11 @@ export default function CalendarScreen() {
           <WeeklyView todayStr={todayStr} selectedDate={selectedDate} bowelMap={bowelMap} colors={colors} onDayTap={handleDayTap} />
         )}
         {viewMode === "yearly" && (
-          <YearlyView year={viewYear} bowelMap={bowelMap} todayStr={todayStr} selectedDate={selectedDate} colors={colors} onYearChange={(y: number) => { setSelectedDate(null); setViewYear(y); }} onDayTap={handleDayTap} />
+          <>
+            <YearlyView year={viewYear} month={monthOpen ? viewMonth : null} bowelMap={bowelMap} todayStr={todayStr} colors={colors}
+              onYearChange={(y: number) => { setSelectedDate(null); setMonthOpen(false); setViewYear(y); }} onMonthTap={pickYearMonth} />
+            {monthOpen && <MonthlyView viewYear={viewYear} viewMonth={viewMonth} todayStr={todayStr} selectedDate={selectedDate} bowelMap={bowelMap} colors={colors} onDayTap={handleDayTap} />}
+          </>
         )}
 
         <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.accent }, viewMode === "daily" && { marginTop: 12 }]}
@@ -450,9 +468,9 @@ export default function CalendarScreen() {
           <Text style={[styles.trendTitle, { color: colors.text, marginBottom: 4 }]}>Wellness Trend</Text>
           <View style={styles.rangeRow}>
             <Text testID="trend-range" style={[styles.dailySub, { color: colors.textSecondary }]}>{rangeLabel}</Text>
-            {viewMode !== "daily" && dayDate && (
-              <TouchableOpacity accessibilityRole="button" onPress={() => setSelectedDate(null)} style={[styles.chip, { backgroundColor: colors.sectionBg }]}>
-                <Text style={[styles.chipText, { color: colors.text }]}>Show whole {viewMode === "weekly" ? "week" : viewMode === "monthly" ? "month" : "year"}</Text>
+            {viewMode !== "daily" && (dayDate || (viewMode === "yearly" && monthOpen)) && (
+              <TouchableOpacity accessibilityRole="button" onPress={() => (dayDate ? setSelectedDate(null) : setMonthOpen(false))} style={[styles.chip, { backgroundColor: colors.sectionBg }]}>
+                <Text style={[styles.chipText, { color: colors.text }]}>Show whole {!dayDate ? "year" : trendPeriod === "weekly" ? "week" : "month"}</Text>
               </TouchableOpacity>
             )}
           </View>
@@ -905,9 +923,9 @@ function MonthlyView({ viewYear, viewMonth, todayStr, selectedDate, bowelMap, co
   return (
     <View style={[styles.calCard, { backgroundColor: colors.card }]}>
       <View style={styles.monthNav}>
-        <TouchableOpacity onPress={onPrev} style={styles.navBtn}><Feather name="chevron-left" size={22} color={colors.tint} /></TouchableOpacity>
-        <Text style={[styles.monthLabel, { color: colors.text }]}>{MONTHS[viewMonth]} {viewYear}</Text>
-        <TouchableOpacity onPress={onNext} style={styles.navBtn}><Feather name="chevron-right" size={22} color={colors.tint} /></TouchableOpacity>
+        {onPrev && <TouchableOpacity testID="month-prev" accessibilityLabel="Previous month" onPress={onPrev} style={styles.navBtn}><Feather name="chevron-left" size={22} color={colors.tint} /></TouchableOpacity>}
+        <Text style={[styles.monthLabel, { color: colors.text, flex: 1, textAlign: "center" }]}>{MONTHS[viewMonth]} {viewYear}</Text>
+        {onNext && <TouchableOpacity accessibilityLabel="Next month" onPress={onNext} style={styles.navBtn}><Feather name="chevron-right" size={22} color={colors.tint} /></TouchableOpacity>}
       </View>
       <View style={styles.weekdaysRow}>
         {WEEKDAYS.map((d) => <Text key={d} style={[styles.weekday, { color: colors.textSecondary }]}>{d}</Text>)}
@@ -966,43 +984,32 @@ function WeeklyView({ todayStr, selectedDate, bowelMap, colors, onDayTap }: any)
   );
 }
 
-function YearlyView({ year, bowelMap, todayStr, selectedDate, colors, onYearChange, onDayTap }: any) {
+function YearlyView({ year, month, bowelMap, todayStr, colors, onYearChange, onMonthTap }: any) {
   return (
     <View>
       <View style={styles.yearNav}>
-        <TouchableOpacity onPress={() => onYearChange(year - 1)} style={styles.navBtn}><Feather name="chevron-left" size={22} color={colors.tint} /></TouchableOpacity>
+        <TouchableOpacity accessibilityLabel="Previous year" onPress={() => onYearChange(year - 1)} style={styles.navBtn}><Feather name="chevron-left" size={22} color={colors.tint} /></TouchableOpacity>
         <Text style={[styles.monthLabel, { color: colors.text }]}>{year}</Text>
-        <TouchableOpacity onPress={() => onYearChange(year + 1)} style={styles.navBtn}><Feather name="chevron-right" size={22} color={colors.tint} /></TouchableOpacity>
+        <TouchableOpacity accessibilityLabel="Next year" onPress={() => onYearChange(year + 1)} style={styles.navBtn}><Feather name="chevron-right" size={22} color={colors.tint} /></TouchableOpacity>
       </View>
-      {Array.from({ length: 12 }, (_, m) => {
-        const { firstDay, daysInMonth } = getMonthDays(year, m);
-        const cells: (number | null)[] = Array(firstDay).fill(null);
-        for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-        return (
-          <View key={m} style={[styles.yearMonth, { backgroundColor: colors.card }]}>
-            <Text style={[styles.yearMonthLabel, { color: colors.text }]}>{MONTHS_SHORT[m]}</Text>
-            <View style={styles.yearGrid}>
-              {cells.map((day, idx) => {
-                if (day === null) return <View key={`e${m}${idx}`} style={styles.yearCell} />;
-                const dateStr = toDateStr(year, m, day);
-                const isToday = dateStr === todayStr;
-                const isSelected = dateStr === selectedDate;
-                const bowel = bowelMap[dateStr];
-                const dotColor = bowelDotColor(bowel?.color);
-                return (
-                  <TouchableOpacity key={dateStr}
-                    style={[styles.yearCell,
-                      isToday && !isSelected && { backgroundColor: colors.tealLight, borderRadius: 3 },
-                      isSelected && { backgroundColor: colors.teal, borderRadius: 3 }]}
-                    onPress={() => onDayTap(dateStr)}>
-                    {bowel ? <View style={[styles.yearDot, { backgroundColor: dotColor }]} /> : <Text style={[styles.yearDayText, { color: isSelected ? "#fff" : isToday ? colors.teal : colors.textSecondary }, isToday && !isSelected && { fontWeight: "700" as const }]}>{day}</Text>}
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        );
-      })}
+      <View style={styles.monthTiles}>
+        {MONTHS_SHORT.map((label, m) => {
+          const key = `${year}-${String(m + 1).padStart(2, "0")}`;
+          const isOpen = m === month;
+          const isCurrent = todayStr.startsWith(key);
+          // The dot shows the month's most severe bowel colour.
+          const found: BowelColor[] = Object.keys(bowelMap).filter((date) => date.startsWith(key)).map((date) => bowelMap[date].color);
+          const worst = found.includes("red") ? "red" : found.includes("yellow") ? "yellow" : found[0];
+          return (
+            <TouchableOpacity key={label} testID={`month-tile-${m + 1}`} accessibilityRole="button" accessibilityLabel={`${MONTHS[m]} ${year}`} accessibilityState={{ selected: isOpen }} aria-selected={isOpen}
+              style={[styles.monthTile, { backgroundColor: isOpen ? colors.teal : isCurrent ? colors.tealLight : colors.card }]}
+              onPress={() => onMonthTap(m)}>
+              <Text style={[styles.monthTileText, { color: isOpen ? "#fff" : isCurrent ? colors.teal : colors.text }]}>{label}</Text>
+              <View style={[styles.weekDot, { backgroundColor: worst ? bowelDotColor(worst) : "transparent" }]} />
+            </TouchableOpacity>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -1030,13 +1037,10 @@ const styles = StyleSheet.create({
   weekDayName: { fontSize: 11, fontWeight: "500" as const, marginBottom: 4 },
   weekDayNum: { fontSize: 16, fontWeight: "700" as const },
   weekDot: { width: 6, height: 6, borderRadius: 3, marginTop: 4 },
+  monthTiles: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 8, marginHorizontal: 20, marginBottom: 14 },
+  monthTile: { width: "15.2%", alignItems: "center", paddingTop: 12, paddingBottom: 7, borderRadius: 14, gap: 4 },
+  monthTileText: { fontSize: 13, fontWeight: "700" as const },
   yearNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },
-  yearMonth: { marginHorizontal: 20, marginBottom: 8, borderRadius: 12, padding: 14 },
-  yearMonthLabel: { fontSize: 12, fontWeight: "700" as const, marginBottom: 8 },
-  yearGrid: { flexDirection: "row", flexWrap: "wrap" },
-  yearCell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: "center", justifyContent: "center" },
-  yearDayText: { fontSize: 9 },
-  yearDot: { width: 6, height: 6, borderRadius: 3 },
   logEntryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginHorizontal: 20, marginBottom: 20, padding: 12, borderRadius: 999 },
   logEntryBtnText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
   photoStrip: { marginHorizontal: 20, marginBottom: 12, borderRadius: 12, padding: 17 },
