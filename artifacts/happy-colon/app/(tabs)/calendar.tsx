@@ -96,7 +96,7 @@ export default function CalendarScreen() {
   const today = new Date();
   const todayStr = toDateStr(today.getFullYear(), today.getMonth(), today.getDate());
 
-  const [viewMode, setViewMode] = useState<ViewMode>("monthly");
+  const [viewMode, setViewMode] = useState<ViewMode>("weekly");
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -271,7 +271,15 @@ export default function CalendarScreen() {
   const selectedWeight = weightMap[selectedDate];
   const selectedDayPhotos = bowelMap[selectedDate]?.photos ?? [];
 
+  const showBmToday = trendMetric === "stoolType" && trendPeriod === "weekly";
+
   const getTrendData = (): { label: string; value: number; pointColor: string }[] => {
+    // In the weekly view, BM is today's running count at the time of each entry.
+    if (showBmToday) {
+      return bowelEntries(bowelMap[todayStr]).map((entry, i) => ({
+        label: entry.time ? clockLabel(entry.time) : "—", value: i + 1, pointColor: getStoolTypeColor(entry.color),
+      }));
+    }
     if (trendPeriod === "weekly") {
       const monday = getMondayOfWeek(todayStr);
       const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -288,10 +296,6 @@ export default function CalendarScreen() {
           value = sl ? calcSleepHoursNum(sl.bedtime, sl.wakeTime) : 0;
           const pct = Math.min((value / sleepGoalHours) * 100, 100);
           pointColor = value > 0 ? getProgressColor(pct) : "#9CA3AF";
-        } else if (trendMetric === "stoolType") {
-          const b = bowelMap[d];
-          value = b ? (b.color === "green" ? 1 : b.color === "yellow" ? 2 : 3) : 0;
-          pointColor = getStoolTypeColor(b?.color);
         } else if (trendMetric === "weight") {
           value = weightMap[d] ?? 0;
           if (value > 0 && weightGoalKg > 0) {
@@ -367,7 +371,8 @@ export default function CalendarScreen() {
     : trendMetric === "stoolType" ? colors.success
     : colors.tint;
 
-  const metricUnit = trendMetric === "water" ? "ml"
+  const metricUnit = showBmToday ? "count by time, today"
+    : trendMetric === "water" ? "ml"
     : trendMetric === "sleep" ? "hrs"
     : trendMetric === "stoolType" ? "level"
     : "kg";
@@ -388,7 +393,7 @@ export default function CalendarScreen() {
 
       <View style={[styles.viewTabsRow, { backgroundColor: colors.background }]}>
         <View style={[styles.viewTabs, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {(["monthly", "weekly", "yearly"] as ViewMode[]).map((mode) => (
+          {(["weekly", "monthly", "yearly"] as ViewMode[]).map((mode) => (
             <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => setViewMode(mode)}>
               <Text style={[styles.viewTabText, { color: viewMode === mode ? colors.headerText : colors.textSecondary }]}>{mode.charAt(0).toUpperCase() + mode.slice(1)}</Text>
             </TouchableOpacity>
@@ -428,7 +433,12 @@ export default function CalendarScreen() {
               })}
             </View>
           </ScrollView>
-          <LineChart data={trendData} color={metricColor} unit={metricUnit} colors={colors} scrollable={trendPeriod === "monthly"} />
+          {showBmToday && trendData.length === 0 ? (
+            <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center", paddingVertical: 32 }]}>No bowel movements logged today</Text>
+          ) : (
+            <LineChart data={trendData} color={metricColor} unit={metricUnit} colors={colors} counts={showBmToday}
+              scrollable={trendPeriod === "monthly" || (showBmToday && trendData.length > 6)} spacing={showBmToday ? 44 : 26} />
+          )}
           {trendMetric === "stoolType" && (
             <View style={styles.legendRow}>
               <LegendDot color={colors.success} label="Normal" />
@@ -792,8 +802,13 @@ function LegendDot({ color, label }: { color: string; label: string }) {
   );
 }
 
-function LineChart({ data, color, unit, colors, scrollable }: { data: { label: string; value: number; pointColor: string }[]; color: string; unit: string; colors: any; scrollable?: boolean }) {
-  const PT_SPACING = 26;
+function clockLabel(time: string) {
+  const [h, m] = time.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")}${h < 12 ? "a" : "p"}`;
+}
+
+function LineChart({ data, color, unit, colors, scrollable, spacing = 26, counts }: { data: { label: string; value: number; pointColor: string }[]; color: string; unit: string; colors: any; scrollable?: boolean; spacing?: number; counts?: boolean }) {
+  const PT_SPACING = spacing;
   const padL = 36; const padR = 16; const padT = 14; const padB = 28;
   const H = 130;
   const plotW = scrollable ? Math.max((data.length - 1) * PT_SPACING, 252) : 252;
@@ -806,9 +821,14 @@ function LineChart({ data, color, unit, colors, scrollable }: { data: { label: s
     label: d.label, value: d.value, pointColor: d.pointColor,
   }));
   const polylinePoints = pts.map((p) => `${p.x},${p.y}`).join(" ");
-  const yTicks = [0, maxVal / 2, maxVal].map((v) => ({
+  // Counts only have whole-number gridlines.
+  const step = Math.ceil(maxVal / 4);
+  const tickValues = counts
+    ? Array.from({ length: Math.floor(maxVal / step) + 1 }, (_, i) => i * step)
+    : [0, maxVal / 2, maxVal];
+  const yTicks = tickValues.map((v) => ({
     y: padT + plotH - (v / maxVal) * plotH,
-    label: maxVal > 999 ? `${Math.round(v / 1000)}k` : v.toFixed(maxVal < 5 ? 1 : 0),
+    label: counts ? String(v) : maxVal > 999 ? `${Math.round(v / 1000)}k` : v.toFixed(maxVal < 5 ? 1 : 0),
   }));
   const chartEl = (
     <Svg width={W} height={H}>

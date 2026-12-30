@@ -514,7 +514,6 @@ export default function DiaryScreen() {
                   <View style={[styles.entryTileIcon, { backgroundColor: colors.background }]}>
                     <Feather name={ENTRY_STYLE[key].icon} size={19} color={colors.text} />
                   </View>
-                  <Feather name="arrow-up-right" size={20} color={colors.text} />
                 </View>
                 <View>
                   <Text style={[styles.entryTileTitle, { color: colors.text }]}>{ENTRY_STYLE[key].title}</Text>
