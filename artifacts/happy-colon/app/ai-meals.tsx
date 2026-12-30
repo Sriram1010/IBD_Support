@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { withZoom } from "@/components/FloatingCard";
+import { FloatingCard, withZoom } from "@/components/FloatingCard";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
   TextInput, Alert, Platform, useColorScheme, ActivityIndicator, Image, type ScrollViewInstance
@@ -80,6 +80,7 @@ function AiMealsScreen() {
   const [prompt, setPrompt] = useState("");
   const [gutState, setGutState] = useState<AiMealAssistantInputGutState>("unknown");
   const [shortcut, setShortcut] = useState<"check" | "reaction" | "ideas" | "context" | null>(null);
+  const [showCheckChoice, setShowCheckChoice] = useState(false);
   // One choice at a time: the options panel is just another choice.
   const showContext = shortcut === "context";
   const today = useDateString();
@@ -547,6 +548,11 @@ function AiMealsScreen() {
     ? "Nothing logged yet today. Log a meal or a reaction to build your summary."
     : `${plural(todaysMeals.length, "meal")} and ${plural(todaysReactions.length, "reaction")} logged.${symptomNames.length ? ` You noted ${symptomNames.join(", ").toLowerCase()}.` : ""}`;
 
+  // The card has to finish closing before the phone can present the camera or file picker.
+  const chooseCheckSource = (useCamera: boolean) => {
+    setShowCheckChoice(false);
+    setTimeout(() => pickImage(useCamera), 400);
+  };
   const selectAsk = () => { setShortcut(null); setMode("suggestions"); };
   const selectCheck = () => { setShortcut("check"); setMode("scan"); };
   const openReaction = () => { followRef.current = false; showReactionRef.current = !isReaction; setShortcut("reaction"); };
@@ -654,7 +660,7 @@ function AiMealsScreen() {
               <ActionGrid
                 colors={colors}
                 actions={[
-                  { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
+                  { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); setShowCheckChoice(true); } },
                   { key: "reaction", label: "Log reaction", icon: "activity", active: isReaction, onPress: openReaction },
                   { key: "ideas", label: "Recipe ideas", icon: "coffee", active: shortcut === "ideas", onPress: () => { selectAsk(); setShortcut("ideas"); if (!prompt.trim()) setPrompt("Suggest recipe ideas for today based on my food and bowel movement"); } },
                   { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { setMode("suggestions"); showOptionsRef.current = !showContext; followRef.current = false; setShortcut(showContext ? null : "context"); } },
@@ -756,6 +762,15 @@ function AiMealsScreen() {
           <Text style={[styles.dockNote, { color: colors.textSecondary }]}>Questions go to Gemini and are saved to your history. Not medical advice.</Text>
         </View>
       </KeyboardAvoidingView>
+      <FloatingCard visible={showCheckChoice} onClose={() => setShowCheckChoice(false)} title="Check food" icon="camera" tint="yellow">
+        {([["Open Camera", "camera", true], ["Open Files", "folder", false]] as const).map(([label, icon, useCamera]) => (
+          <TouchableOpacity key={label} accessibilityRole="button" onPress={() => chooseCheckSource(useCamera)} style={[styles.sourceRow, { backgroundColor: colors.card }]}>
+            <View style={[styles.sourceIcon, { backgroundColor: colors.background }]}><Feather name={icon} size={20} color={colors.text} /></View>
+            <Text style={[styles.sourceText, { color: colors.text }]}>{label}</Text>
+            <Feather name="chevron-right" size={20} color={colors.textSecondary} />
+          </TouchableOpacity>
+        ))}
+      </FloatingCard>
       <HistoryConsentSheet
         visible={consentSheet}
         colors={colors}
@@ -775,6 +790,9 @@ function AiMealsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  sourceRow: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14, borderRadius: 24, marginBottom: 10 },
+  sourceIcon: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  sourceText: { flex: 1, fontSize: 18, fontFamily: "BricolageGrotesque_700Bold" },
   header: {
     flexDirection: "row",
     alignItems: "center",

@@ -7,7 +7,7 @@ native iOS/Android device tests.
 ## Prerequisites
 
 - Install the workspace dependencies with `pnpm install`.
-- Run the existing `artifacts/mgi-dairy: expo` and
+- Run the existing `artifacts/happy-colon: expo` and
   `artifacts/api-server: API Server` workflows. Open Expo's **web** preview once
   if Metro has not yet built it.
 - Use only the development database, with the existing conversation schema
@@ -23,7 +23,7 @@ native iOS/Android device tests.
   Successful questions make real model calls and can incur development usage.
   Model failures fail the suite; there is no fabricated successful AI response.
 - A compatible Chromium browser is required. On a conventional Linux/macOS runner,
-  install it with `pnpm --filter @workspace/mgi-dairy exec playwright install chromium`
+  install it with `pnpm --filter @workspace/happy-colon exec playwright install chromium`
   (supply Playwright's OS dependencies through your runner's normal setup).
   On Replit/Nix, use the Nix `chromium` package in `.replit`; the downloaded
   Playwright binary alone lacks the necessary shared libraries.
@@ -35,9 +35,9 @@ runtime configuration:
 
 ```sh
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v chromium)" \
-  pnpm --filter @workspace/mgi-dairy run test:history:e2e
+  pnpm --filter @workspace/happy-colon run test:history:e2e
 pnpm --filter @workspace/api-server test
-pnpm --filter @workspace/mgi-dairy run typecheck
+pnpm --filter @workspace/happy-colon run typecheck
 ```
 
 On another development runner, set `GUIDE_E2E_BASE_URL` to Expo's web origin and
@@ -50,7 +50,7 @@ For one scenario:
 
 ```sh
 PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$(command -v chromium)" \
-  pnpm --filter @workspace/mgi-dairy exec playwright test \
+  pnpm --filter @workspace/happy-colon exec playwright test \
   --config e2e/playwright.config.ts --grep 'A can reopen'
 ```
 

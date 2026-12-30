@@ -32,7 +32,7 @@ After changing the OpenAPI contract, run codegen and rebuild workspace declarati
 pnpm --filter @workspace/api-spec run codegen
 pnpm exec tsc -b lib/db lib/api-zod lib/api-client-react
 pnpm --filter @workspace/api-server run typecheck
-pnpm --filter @workspace/mgi-dairy run typecheck
+pnpm --filter @workspace/happy-colon run typecheck
 pnpm --filter @workspace/api-server test
 ```
 

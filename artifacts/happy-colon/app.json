@@ -1,11 +1,11 @@
 {
   "expo": {
     "name": "Happy Colon",
-    "slug": "mgi-dairy",
+    "slug": "happy-colon",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/happy-colon-logo.png",
-    "scheme": "mgi-dairy",
+    "scheme": "happy-colon",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
