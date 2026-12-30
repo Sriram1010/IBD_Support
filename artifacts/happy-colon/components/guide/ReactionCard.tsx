@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
 
+import { outcomeText } from "@/components/ReactionList";
 import Colors from "@/constants/colors";
 import { useApp, type AiLearningEvent } from "@/context/AppContext";
 import { useDateString } from "@/hooks/useDateString";
@@ -12,7 +13,7 @@ const SYMPTOMS = ["Bloating", "Abdominal pain", "Cramping", "Gas", "Urgency", "D
 const SEVERITY = ["Mild", "Moderate", "Severe"] as const;
 const ONSET = ["Under 1 hour", "1–4 hours", "Over 4 hours"];
 const GUT = [["steady", "Steady"], ["recovering", "Recovering"], ["sensitive", "Sensitive"], ["flare", "Flare"]] as const;
-const OUTCOMES = [["worked_well", "Worked well"], ["mixed", "Mixed"], ["did_not_work", "Did not work"]] as const;
+const OUTCOMES = [["worked_well", "Worked well"], ["mixed", "Mixed"], ["did_not_work", "Did not work"], ["other", "Others"]] as const;
 
 /** Logs how a food sat. Everything here is saved on the device, like the rest of the Diary. */
 export function ReactionCard({ colors }: { colors: Palette }) {
@@ -26,8 +27,14 @@ export function ReactionCard({ colors }: { colors: Palette }) {
   const [outcome, setOutcome] = useState<AiLearningEvent["outcome"]>();
   const [gut, setGut] = useState("unknown");
   const [notes, setNotes] = useState("");
+  // Typed text for each "Other" choice; null while that choice is off.
+  const [otherSymptom, setOtherSymptom] = useState<string | null>(null);
+  const [otherOutcome, setOtherOutcome] = useState("");
+  const [otherGut, setOtherGut] = useState<string | null>(null);
   const [saved, setSaved] = useState<Omit<AiLearningEvent, "id"> | null>(null);
-  const ready = !!food.trim() && !!outcome && (symptoms.length === 0 || !!severity);
+  const allSymptoms = otherSymptom?.trim() ? [...symptoms, otherSymptom.trim()] : symptoms;
+  const ready = !!food.trim() && !!outcome && (allSymptoms.length === 0 || !!severity)
+    && (outcome !== "other" || !!otherOutcome.trim()) && otherSymptom?.trim() !== "" && otherGut?.trim() !== "";
 
   const chip = (key: string, label: string, on: boolean, onPress: () => void) => (
     <TouchableOpacity key={key} testID={`reaction-chip-${key}`} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[s.chip, { borderColor: on ? colors.leaf : colors.border, backgroundColor: on ? colors.leafLight : colors.card }]}>
@@ -36,11 +43,16 @@ export function ReactionCard({ colors }: { colors: Palette }) {
   );
   const label = (text: string) => <Text style={[s.label, { color: colors.textSecondary }]}>{text}</Text>;
 
+  const otherInput = (name: string, value: string, onChange: (v: string) => void) => (
+    <TextInput accessibilityLabel={name} value={value} onChangeText={onChange} placeholder="Type your own" placeholderTextColor={colors.placeholder} maxLength={60} style={[s.input, { backgroundColor: colors.inputBg, color: colors.text }]} />
+  );
+
   const save = async () => {
     if (!ready || !outcome) return;
     const event: Omit<AiLearningEvent, "id"> = {
-      date: today, mealLabel: food.trim(), outcome, gutState: gut, notes: notes.trim(),
-      symptoms, severity: symptoms.length ? severity : undefined, onset: symptoms.length ? onset : undefined,
+      date: today, mealLabel: food.trim(), outcome, gutState: otherGut?.trim() || gut, notes: notes.trim(),
+      outcomeNote: outcome === "other" ? otherOutcome.trim() : undefined,
+      symptoms: allSymptoms, severity: allSymptoms.length ? severity : undefined, onset: allSymptoms.length ? onset : undefined,
     };
     try {
       await addAiLearningEvent(event);
@@ -50,15 +62,15 @@ export function ReactionCard({ colors }: { colors: Palette }) {
     }
   };
 
-  const reset = () => { setSaved(null); setFood(""); setSymptoms([]); setSeverity(undefined); setOnset(undefined); setOutcome(undefined); setGut("unknown"); setNotes(""); };
+  const reset = () => { setSaved(null); setFood(""); setSymptoms([]); setSeverity(undefined); setOnset(undefined); setOutcome(undefined); setGut("unknown"); setNotes(""); setOtherSymptom(null); setOtherOutcome(""); setOtherGut(null); };
 
   if (saved) {
     return (
       <View testID="reaction-saved" style={[s.card, { backgroundColor: colors.card, borderColor: colors.card }]}>
-        <View style={s.row}><Feather name="check-circle" size={17} color={colors.success} /><Text style={[s.title, { color: colors.text }]}>Reaction saved on this device</Text></View>
+        <View style={s.row}><Feather name="check-circle" size={17} color={colors.success} /><Text style={[s.title, { color: colors.text }]}>Reaction saved to today's log</Text></View>
         <Text style={[s.food, { color: colors.text }]}>{saved.mealLabel}</Text>
         <Text style={[s.summary, { color: colors.textSecondary }]}>
-          {[OUTCOMES.find(([k]) => k === saved.outcome)?.[1], saved.symptoms?.join(", ") || "No symptoms", saved.severity, saved.onset].filter(Boolean).join(" · ")}
+          {[outcomeText(saved), saved.symptoms?.join(", ") || "No symptoms", saved.severity, saved.onset].filter(Boolean).join(" · ")}
         </Text>
         {saved.severity === "Severe" && (
           <Text style={[s.summary, { color: colors.destructive }]}>Severe pain, blood in your stool, fainting or being unable to keep fluids down need urgent medical care.</Text>
@@ -75,8 +87,11 @@ export function ReactionCard({ colors }: { colors: Palette }) {
       {recent.length > 0 && <View style={s.chips}>{recent.map((m, i) => chip(`meal-${i}`, m.length > 30 ? m.slice(0, 29) + "…" : m, food === m, () => setFood(m)))}</View>}
       <TextInput testID="reaction-food" value={food} onChangeText={setFood} placeholder="Food or meal" placeholderTextColor={colors.placeholder} style={[s.input, { backgroundColor: colors.inputBg, color: colors.text }]} />
       {label("ANY SYMPTOMS? SELECT ALL THAT APPLY")}
-      <View style={s.chips}>{SYMPTOMS.map((x) => chip(x, x, symptoms.includes(x), () => setSymptoms((cur) => cur.includes(x) ? cur.filter((y) => y !== x) : [...cur, x])))}</View>
-      {symptoms.length > 0 && (
+      <View style={s.chips}>{SYMPTOMS.map((x) => chip(x, x, symptoms.includes(x), () => setSymptoms((cur) => cur.includes(x) ? cur.filter((y) => y !== x) : [...cur, x])))}
+        {chip("other-symptom", "Other", otherSymptom !== null, () => setOtherSymptom(otherSymptom === null ? "" : null))}
+      </View>
+      {otherSymptom !== null && otherInput("Other symptom", otherSymptom, setOtherSymptom)}
+      {(symptoms.length > 0 || otherSymptom !== null) && (
         <>
           {label("HOW INTENSE?")}
           <View style={s.chips}>{SEVERITY.map((x) => chip(x, x, severity === x, () => setSeverity(x)))}</View>
@@ -86,8 +101,12 @@ export function ReactionCard({ colors }: { colors: Palette }) {
       )}
       {label("OVERALL")}
       <View style={s.chips}>{OUTCOMES.map(([k, l]) => chip(k, l, outcome === k, () => setOutcome(k)))}</View>
+      {outcome === "other" && otherInput("Other outcome", otherOutcome, setOtherOutcome)}
       {label("GUT STATUS (OPTIONAL)")}
-      <View style={s.chips}>{GUT.map(([k, l]) => chip(k, l, gut === k, () => setGut(gut === k ? "unknown" : k)))}</View>
+      <View style={s.chips}>{GUT.map(([k, l]) => chip(k, l, otherGut === null && gut === k, () => { setOtherGut(null); setGut(gut === k && otherGut === null ? "unknown" : k); }))}
+        {chip("other-gut", "Other", otherGut !== null, () => { setOtherGut(otherGut === null ? "" : null); setGut("unknown"); })}
+      </View>
+      {otherGut !== null && otherInput("Other gut status", otherGut, setOtherGut)}
       <TextInput value={notes} onChangeText={setNotes} multiline placeholder="Private notes (optional) · stays on this device" placeholderTextColor={colors.placeholder} style={[s.input, { backgroundColor: colors.inputBg, color: colors.text }]} />
       <TouchableOpacity testID="reaction-save" accessibilityRole="button" disabled={!ready} onPress={save} style={[s.button, { backgroundColor: colors.purple, opacity: ready ? 1 : 0.45 }]}>
         <Text style={[s.buttonText, { color: colors.background }]}>Save reaction</Text>

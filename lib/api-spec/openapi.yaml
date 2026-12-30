@@ -256,6 +256,12 @@ components:
         gutState:
           type: string
           enum: [steady, sensitive, flare, recovering, unknown]
+        gutStateOther:
+          type: string
+          maxLength: 60
+        mealTypeOther:
+          type: string
+          maxLength: 60
         learningHistory:
           type: array
           maxItems: 20

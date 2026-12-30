@@ -16,7 +16,7 @@ interface MessageRow {
 }
 type Client = PoolClient;
 export interface QuestionOptions {
-  prompt: string; mode: string; mealType: string; preferences?: string; gutState?: string; imageBase64?: string;
+  prompt: string; mode: string; mealType: string; preferences?: string; gutState?: string; gutStateOther?: string; mealTypeOther?: string; imageBase64?: string;
 }
 export interface Turn { conversationId: string; userMessageId: string; cachedResult?: Record<string, unknown> }
 const conversationJson = (r: ConversationRow) => ({
@@ -76,7 +76,7 @@ export async function beginQuestion(userId: string, clientRequestId: string, con
       const { rows } = await c.query<{ conversation_id: string }>("INSERT INTO ai_conversations(user_id,conversation_title) VALUES($1,$2) RETURNING conversation_id", [userId, title]);
       id = rows[0].conversation_id;
     }
-    const metadata = { attemptStartedAt: new Date().toISOString(), request: { prompt: options.prompt, mode: options.mode, mealType: options.mealType, preferences: options.preferences ?? "", gutState: options.gutState ?? "unknown", imageAttached: !!options.imageBase64 } };
+    const metadata = { attemptStartedAt: new Date().toISOString(), request: { prompt: options.prompt, mode: options.mode, mealType: options.mealType, preferences: options.preferences ?? "", gutState: options.gutState ?? "unknown", gutStateOther: options.gutStateOther, mealTypeOther: options.mealTypeOther, imageAttached: !!options.imageBase64 } };
     const { rows } = await c.query<{ message_id: string }>(`INSERT INTO ai_conversation_messages
       (conversation_id,user_id,message_role,message_content,message_sequence,client_request_id,metadata)
       VALUES($1,$2,'USER',$3,$4,$5,$6) RETURNING message_id`, [id, userId, options.prompt.trim() || "Please check this food photo.", await nextSequence(c, id), clientRequestId, JSON.stringify(metadata)]);

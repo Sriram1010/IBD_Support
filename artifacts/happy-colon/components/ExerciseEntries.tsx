@@ -41,6 +41,7 @@ export function ExerciseList({ entries, onEdit, onDelete }: {
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[s.rowTitle, { color: colors.text }]}>{entry.activity} · {entry.minutes} min</Text>
             <Text style={[s.caption, { color: colors.textSecondary }]}>{clockTime(entry.time)}</Text>
+            {!!entry.notes && <Text style={[s.caption, { color: colors.textSecondary }]}>{entry.notes}</Text>}
           </View>
           <TouchableOpacity accessibilityLabel={`Edit ${entry.activity} entry`} hitSlop={8} onPress={() => onEdit(entry)} style={s.action}>
             <Feather name="edit-2" size={15} color={colors.text} />
@@ -61,6 +62,7 @@ export function ExerciseForm({ entry, onSave, onCancel }: { entry: ExerciseEntry
   const [custom, setCustom] = useState(isPreset ? "" : entry.activity);
   const [minutes, setMinutes] = useState(entry.minutes ? String(entry.minutes) : "");
   const [time, setTime] = useState(entry.time);
+  const [notes, setNotes] = useState(entry.notes ?? "");
   const [error, setError] = useState("");
 
   const save = () => {
@@ -71,7 +73,7 @@ export function ExerciseForm({ entry, onSave, onCancel }: { entry: ExerciseEntry
     if (!activity) { setError("Please name the activity."); return; }
     if (!Number.isInteger(value) || value <= 0 || value > 1440) { setError("Enter the minutes as a number from 1 to 1440."); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    onSave({ ...entry, activity, minutes: value, time });
+    onSave({ ...entry, activity, minutes: value, time, notes: notes.trim() || undefined });
   };
 
   const label = [s.label, { color: colors.textSecondary }];
@@ -95,6 +97,8 @@ export function ExerciseForm({ entry, onSave, onCancel }: { entry: ExerciseEntry
         <SimpleTimeInput value={time} onChange={setTime} colors={colors} />
       </View>
       {!time && <Text style={[s.caption, { color: colors.textSecondary, marginTop: 6 }]}>No time was recorded. Type one to add it.</Text>}
+      <Text style={label}>Notes</Text>
+      <TextInput accessibilityLabel="Exercise notes" style={[input, s.notes]} value={notes} onChangeText={setNotes} placeholder="What did you do? (optional)" placeholderTextColor={colors.placeholder} multiline maxLength={500} />
       {!!error && <Text accessibilityRole="alert" style={[s.caption, { color: colors.destructive, marginTop: 10 }]}>{error}</Text>}
       <View style={s.buttons}>
         <TouchableOpacity style={[s.button, { backgroundColor: colors.inputBg }]} onPress={onCancel}>
@@ -118,6 +122,7 @@ const s = StyleSheet.create({
   chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999 },
   chipText: { fontSize: 13, fontWeight: "600" },
   input: { height: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 16 },
+  notes: { height: undefined, minHeight: 76, paddingTop: 12, textAlignVertical: "top" },
   buttons: { flexDirection: "row", gap: 12, marginTop: 16 },
   button: { flex: 1, alignItems: "center", padding: 14, borderRadius: 999 },
   buttonText: { fontSize: 15, fontWeight: "600" },

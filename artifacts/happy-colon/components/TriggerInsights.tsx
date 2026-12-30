@@ -20,7 +20,7 @@ export function TriggerInsights({ colors }: { colors: Palette }) {
   start.setDate(start.getDate() - 29);
   const from = useDateString(start);
   const events = aiLearningEvents.filter((e) => e.date >= from);
-  const difficult = events.filter((e) => e.outcome !== "worked_well");
+  const difficult = events.filter((e) => e.outcome === "mixed" || e.outcome === "did_not_work");
   const groups = [
     { title: "Most logged symptoms", rows: top(events.flatMap((e) => e.symptoms ?? [])), color: colors.gold },
     { title: "Foods that didn't sit well", rows: top(difficult.map((e) => e.mealLabel)), color: colors.coral },

@@ -41,6 +41,10 @@ export const createAiMealAssistantBodyRecentSymptomsMax = 20;
 
 export const createAiMealAssistantBodyRedFlagSymptomsMax = 7;
 
+export const createAiMealAssistantBodyGutStateOtherMax = 60;
+
+export const createAiMealAssistantBodyMealTypeOtherMax = 60;
+
 export const createAiMealAssistantBodyLearningHistoryItemMax = 300;
 
 export const createAiMealAssistantBodyLearningHistoryMax = 20;
@@ -103,6 +107,14 @@ export const CreateAiMealAssistantBody = zod.object({
     )
     .max(createAiMealAssistantBodyRedFlagSymptomsMax),
   gutState: zod.enum(["steady", "sensitive", "flare", "recovering", "unknown"]),
+  gutStateOther: zod
+    .string()
+    .max(createAiMealAssistantBodyGutStateOtherMax)
+    .optional(),
+  mealTypeOther: zod
+    .string()
+    .max(createAiMealAssistantBodyMealTypeOtherMax)
+    .optional(),
   learningHistory: zod
     .array(zod.string().max(createAiMealAssistantBodyLearningHistoryItemMax))
     .max(createAiMealAssistantBodyLearningHistoryMax),

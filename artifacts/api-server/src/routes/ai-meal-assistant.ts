@@ -272,10 +272,10 @@ router.post("/ai/meal-assistant", requireGuideUser, async (req, res): Promise<vo
   const context = JSON.stringify({
     conversationHistory: history,
     mode: body.mode,
-    requestedMealType: body.mealType,
+    requestedMealType: body.mealTypeOther || body.mealType,
     userPreferences: body.preferences,
     userQuestion: body.prompt,
-    gutState: body.gutState,
+    gutState: body.gutStateOther || body.gutState,
     loggedSafeFoods: body.safeFoods,
     loggedTriggerFoods: body.triggerFoods,
     recentMeals: body.recentMeals,

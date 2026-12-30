@@ -56,6 +56,8 @@ interface PendingRetry {
   mealType: AiMealAssistantInputMealType;
   preferences: string;
   gutState: AiMealAssistantInputGutState;
+  gutStateOther?: string;
+  mealTypeOther?: string;
   imageAttached: boolean;
   messageId?: string;
 }
@@ -79,6 +81,9 @@ function AiMealsScreen() {
   const [preferences, setPreferences] = useState("");
   const [prompt, setPrompt] = useState("");
   const [gutState, setGutState] = useState<AiMealAssistantInputGutState>("unknown");
+  // The person's own wording when "Other" is chosen; null when a preset is selected.
+  const [gutOther, setGutOther] = useState<string | null>(null);
+  const [mealOther, setMealOther] = useState<string | null>(null);
   const [shortcut, setShortcut] = useState<"check" | "reaction" | "ideas" | "context" | null>(null);
   const [showCheckChoice, setShowCheckChoice] = useState(false);
   // One choice at a time: the options panel is just another choice.
@@ -235,7 +240,7 @@ function AiMealsScreen() {
 
     // AI learning history without private notes
     const learningHistory = aiLearningEvents.slice(-10).map(e =>
-      `Date: ${e.date}, Meal: ${e.mealLabel}, Outcome: ${e.outcome}, Gut State: ${e.gutState}`
+      `Date: ${e.date}, Meal: ${e.mealLabel}, Outcome: ${e.outcomeNote || e.outcome}, Gut State: ${e.gutState}`.slice(0, 300)
     );
 
     const exercise = getTodayExercise(today);
@@ -292,6 +297,8 @@ function AiMealsScreen() {
       recentSymptoms,
       redFlagSymptoms,
       gutState: req.gutState,
+      ...(req.gutStateOther ? { gutStateOther: req.gutStateOther } : {}),
+      ...(req.mealTypeOther ? { mealTypeOther: req.mealTypeOther } : {}),
       learningHistory,
       todayActivity,
       ...(req.imageAttached && imageBase64 && imageMime ? { imageBase64, imageMimeType: imageMime } : {})
@@ -377,6 +384,8 @@ function AiMealsScreen() {
           mealType,
           preferences: preferences.trim(),
           gutState: gutState === "unknown" && severeToday ? "flare" : gutState,
+          gutStateOther: gutOther?.trim() || undefined,
+          mealTypeOther: mealOther?.trim() || undefined,
           imageAttached: hasImage,
         };
     // Resume the prepared request after consent, not this render's handler:
@@ -399,6 +408,8 @@ function AiMealsScreen() {
       mealType: (r.mealType as AiMealAssistantInputMealType) ?? "any",
       preferences: r.preferences ?? "",
       gutState: (r.gutState as AiMealAssistantInputGutState) ?? "unknown",
+      gutStateOther: r.gutStateOther,
+      mealTypeOther: r.mealTypeOther,
       imageAttached: !!r.imageAttached,
       messageId: m.id,
     };
@@ -407,6 +418,8 @@ function AiMealsScreen() {
     setMealType(req.mealType);
     setPreferences(req.preferences);
     setGutState(req.gutState);
+    setGutOther(req.gutStateOther ?? null);
+    setMealOther(req.mealTypeOther ?? null);
     setPendingRetry(req);
     if (req.imageAttached) {
       setShortcut("check");
@@ -454,7 +467,7 @@ function AiMealsScreen() {
   const handleSaveFeedback = async (answer: AiMealAssistantResult, outcome: Outcome, notes: string) => {
     const mealLabel = answer.suggestions?.[0]?.title || answer.detectedFoods?.[0] || "Analyzed Meal";
     try {
-      await addAiLearningEvent({ date: today, mealLabel, outcome, gutState, notes });
+      await addAiLearningEvent({ date: today, mealLabel, outcome, gutState: gutOther?.trim() || gutState, notes });
       return true;
     } catch {
       Alert.alert("Error", "Could not save learning event.");
@@ -496,7 +509,7 @@ function AiMealsScreen() {
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Safe and trigger food names</Text></View>
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Recent meal names</Text></View>
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Numeric symptom check-ins and urgent-symptom flags</Text></View>
-              <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Gut state & prior outcome labels</Text></View>
+              <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Gut state & prior outcomes, including your own “Other” wording</Text></View>
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Today's Diary summary: meals, bowel movement, sleep, exercise and water</Text></View>
             </View>
 
@@ -541,7 +554,7 @@ function AiMealsScreen() {
   // -------------------------------------------------------------
   const todaysMeals = meals.filter((m) => m.date === today);
   const todaysReactions = aiLearningEvents.filter((e) => e.date === today);
-  const severities = todaysReactions.map((e) => e.severity ?? (e.outcome === "worked_well" ? "fine" : e.outcome === "mixed" ? "Mild" : "Moderate"));
+  const severities = todaysReactions.map((e) => e.severity ?? (e.outcome === "mixed" ? "Mild" : e.outcome === "did_not_work" ? "Moderate" : "fine"));
   const symptomNames = Array.from(new Set(todaysReactions.flatMap((e) => e.symptoms ?? []))).slice(0, 3);
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const summarySentence = todaysMeals.length === 0 && todaysReactions.length === 0
@@ -663,7 +676,7 @@ function AiMealsScreen() {
                   { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); setShowCheckChoice(true); } },
                   { key: "reaction", label: "Log reaction", icon: "activity", active: isReaction, onPress: openReaction },
                   { key: "ideas", label: "Recipe ideas", icon: "coffee", active: shortcut === "ideas", onPress: () => { selectAsk(); setShortcut("ideas"); if (!prompt.trim()) setPrompt("Suggest recipe ideas for today based on my food and bowel movement"); } },
-                  { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { setMode("suggestions"); showOptionsRef.current = !showContext; followRef.current = false; setShortcut(showContext ? null : "context"); } },
+                  { key: "context", label: gutOther?.trim() ? `Gut: ${gutOther.trim()}` : gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { setMode("suggestions"); showOptionsRef.current = !showContext; followRef.current = false; setShortcut(showContext ? null : "context"); } },
                 ]}
               />
             </Animated.View>
@@ -680,21 +693,29 @@ function AiMealsScreen() {
                   <Animated.View entering={FadeInDown.duration(240)} onLayout={(e) => jumpTo(showOptionsRef, e.nativeEvent.layout.y - 150)} style={[styles.contextPanel, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
                     <View style={styles.contextHeading}><Feather name="sliders" size={16} color={colors.teal} /><Text style={[styles.contextHeadingText, { color: colors.text }]}>Make it yours</Text></View>
                     <Text style={[styles.fieldCaption, { color: colors.textSecondary }]}>HOW IS YOUR GUT TODAY?</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                    <View style={styles.gutStateGrid}>
                       {(["unknown", "steady", "recovering", "sensitive", "flare"] as AiMealAssistantInputGutState[]).map((st) => (
-                        <TouchableOpacity key={st} onPress={() => setGutState(st)} style={[styles.gutStateChip, { backgroundColor: gutState === st ? colors.tealLight : colors.card, borderColor: gutState === st ? colors.teal : colors.border }]}>
-                          <Text style={[styles.gutStateText, { color: gutState === st ? colors.teal : colors.textSecondary }]}>{st === "unknown" ? "Not sure" : st.charAt(0).toUpperCase() + st.slice(1)}</Text>
+                        <TouchableOpacity key={st} onPress={() => { setGutState(st); setGutOther(null); }} style={[styles.gutStateChip, { backgroundColor: gutOther === null && gutState === st ? colors.tealLight : colors.card, borderColor: gutOther === null && gutState === st ? colors.teal : colors.border }]}>
+                          <Text style={[styles.gutStateText, { color: gutOther === null && gutState === st ? colors.teal : colors.textSecondary }]}>{st === "unknown" ? "Not sure" : st.charAt(0).toUpperCase() + st.slice(1)}</Text>
                         </TouchableOpacity>
                       ))}
-                    </ScrollView>
+                      <TouchableOpacity testID="gut-other" accessibilityRole="button" accessibilityState={{ selected: gutOther !== null }} onPress={() => { setGutState("unknown"); setGutOther(gutOther ?? ""); }} style={[styles.gutStateChip, { backgroundColor: gutOther !== null ? colors.tealLight : colors.card, borderColor: gutOther !== null ? colors.teal : colors.border }]}>
+                        <Text style={[styles.gutStateText, { color: gutOther !== null ? colors.teal : colors.textSecondary }]}>Other</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {gutOther !== null && <TextInput accessibilityLabel="Describe your gut today" style={[styles.compactInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border, marginTop: 10 }]} placeholder="Describe how your gut feels" placeholderTextColor={colors.placeholder} value={gutOther} onChangeText={setGutOther} maxLength={60} />}
                     <Text style={[styles.fieldCaption, { color: colors.textSecondary, marginTop: 18 }]}>MEAL TYPE</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                    <View style={styles.gutStateGrid}>
                       {(["any", "breakfast", "lunch", "dinner", "snack"] as AiMealAssistantInputMealType[]).map((mt) => (
-                        <TouchableOpacity key={mt} onPress={() => setMealType(mt)} style={[styles.chip, { backgroundColor: mealType === mt ? colors.purple : colors.card, borderColor: mealType === mt ? colors.purple : colors.border }]}>
-                          <Text style={[styles.chipText, { color: mealType === mt ? colors.background : colors.textSecondary }]}>{mt === "any" ? "Any time" : mt.charAt(0).toUpperCase() + mt.slice(1)}</Text>
+                        <TouchableOpacity key={mt} onPress={() => { setMealType(mt); setMealOther(null); }} style={[styles.chip, { backgroundColor: mealOther === null && mealType === mt ? colors.purple : colors.card, borderColor: mealOther === null && mealType === mt ? colors.purple : colors.border }]}>
+                          <Text style={[styles.chipText, { color: mealOther === null && mealType === mt ? colors.background : colors.textSecondary }]}>{mt === "any" ? "Any time" : mt.charAt(0).toUpperCase() + mt.slice(1)}</Text>
                         </TouchableOpacity>
                       ))}
-                    </ScrollView>
+                      <TouchableOpacity testID="meal-other" accessibilityRole="button" accessibilityState={{ selected: mealOther !== null }} onPress={() => { setMealType("any"); setMealOther(mealOther ?? ""); }} style={[styles.chip, { backgroundColor: mealOther !== null ? colors.purple : colors.card, borderColor: mealOther !== null ? colors.purple : colors.border }]}>
+                        <Text style={[styles.chipText, { color: mealOther !== null ? colors.background : colors.textSecondary }]}>Others</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {mealOther !== null && <TextInput accessibilityLabel="Describe the meal type" style={[styles.compactInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border, marginTop: 10 }]} placeholder="e.g. Late-night supper" placeholderTextColor={colors.placeholder} value={mealOther} onChangeText={setMealOther} maxLength={60} />}
                     <TextInput style={[styles.compactInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border, marginTop: 18 }]} placeholder="Dietary preferences (optional)" placeholderTextColor={colors.placeholder} value={preferences} onChangeText={setPreferences} />
                     <View style={[styles.connectionNote, { borderTopColor: colors.border }]}>
                       <Feather name="lock" size={13} color={colors.teal} />

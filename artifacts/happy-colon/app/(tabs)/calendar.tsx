@@ -15,6 +15,7 @@ import Colors from "@/constants/colors";
 import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
 import { smoothPath } from "@/lib/smoothPath";
+import { ReactionList } from "@/components/ReactionList";
 import { DayTrend } from "@/components/DayTrend";
 import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
 import { useApp, BowelLog, BowelEntry, bowelEntries, MealEntry } from "@/context/AppContext";
@@ -142,6 +143,7 @@ export default function CalendarScreen() {
   const [calMealFmt, setCalMealFmt] = useState<"12h" | "24h">("12h");
   const [mealFormImages, setMealFormImages] = useState<string[]>([]);
   const [showMealAddForm, setShowMealAddForm] = useState(false);
+  const [deletingMealId, setDeletingMealId] = useState<string | null>(null);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
 
   const {
@@ -190,6 +192,7 @@ export default function CalendarScreen() {
       setMealFormTime("08:00");
       setMealFormFood("");
     }
+    setDeletingMealId(null);
     setActiveEditSheet(type);
   };
 
@@ -605,6 +608,7 @@ export default function CalendarScreen() {
               <Text style={[styles.dailyEmptyText, { color: colors.placeholder }]}>No weight logged — tap to add</Text>
             </TouchableOpacity>
           )}
+          <ReactionList date={logDate} colors={colors} />
         </View>
         <TriggerInsights colors={colors} />
         </>}
@@ -777,8 +781,10 @@ export default function CalendarScreen() {
                           <TouchableOpacity onPress={() => openEditMeal(meal)} style={{ padding: 6 }}>
                             <Feather name="edit-2" size={14} color={colors.tint} />
                           </TouchableOpacity>
-                          <TouchableOpacity onPress={() => Alert.alert("Delete meal?", meal.foodDetails, [{ text: "Cancel", style: "cancel" }, { text: "Delete", style: "destructive", onPress: () => deleteMeal(meal.id) }])} style={{ padding: 6 }}>
-                            <Feather name="trash-2" size={14} color="#EF4444" />
+                          <TouchableOpacity accessibilityLabel={deletingMealId === meal.id ? "Confirm delete meal" : "Delete meal"} style={{ padding: 6 }}
+                            // A second tap confirms.
+                            onPress={() => { if (deletingMealId === meal.id) { deleteMeal(meal.id); setDeletingMealId(null); } else setDeletingMealId(meal.id); }}>
+                            {deletingMealId === meal.id ? <Text style={[styles.dailySub, { color: "#EF4444", fontWeight: "700" }]}>Delete?</Text> : <Feather name="trash-2" size={14} color="#EF4444" />}
                           </TouchableOpacity>
                         </View>
                       ))}

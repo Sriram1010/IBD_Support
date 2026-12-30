@@ -42,6 +42,7 @@ export interface ExerciseEntry {
   time: string;
   activity: string;
   minutes: number;
+  notes?: string;
 }
 
 /** One day. The minute fields summarise `entries`. */
@@ -110,7 +111,9 @@ export interface AiLearningEvent {
   id: string;
   date: string;
   mealLabel: string;
-  outcome: "worked_well" | "mixed" | "did_not_work";
+  outcome: "worked_well" | "mixed" | "did_not_work" | "other";
+  /** The person's own words when the outcome is "other". */
+  outcomeNote?: string;
   gutState: string;
   notes?: string;
   /** Added by the in-chat reaction log. */

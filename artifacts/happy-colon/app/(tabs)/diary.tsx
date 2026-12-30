@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import { WeightDial } from "@/components/WeightDial";
+import { ReactionList } from "@/components/ReactionList";
 import { CustomDiaryCards } from "@/components/CustomDiaryCards";
 import { ExerciseForm, ExerciseList, clockTime, newExerciseEntry } from "@/components/ExerciseEntries";
 import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
@@ -131,6 +132,8 @@ export default function DiaryScreen() {
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showSleepSheet, setShowSleepSheet] = useState(false);
   const [showSleepGoalModal, setShowSleepGoalModal] = useState(false);
+  // Alert.alert does nothing in a browser, so deleting is confirmed inside the card.
+  const [deletingMeal, setDeletingMeal] = useState<MealEntry | null>(null);
   const [exerciseDraft, setExerciseDraft] = useState<ExerciseEntry | null>(null);
   const [showExerciseGoalModal, setShowExerciseGoalModal] = useState(false);
   const [showWeightSheet, setShowWeightSheet] = useState(false);
@@ -284,10 +287,7 @@ export default function DiaryScreen() {
 
   const handleDeleteMeal = (meal: MealEntry) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert("Delete meal?", meal.foodDetails, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteMeal(meal.id) },
-    ]);
+    setDeletingMeal(meal);
   };
 
   const openWaterForm = (entry?: (typeof waterEntries)[number]) => {
@@ -406,7 +406,7 @@ export default function DiaryScreen() {
     setShowMealModal(false); setWaterDraft(null); setShowGoalModal(false); setShowSleepSheet(false);
     setShowSleepGoalModal(false); setExerciseDraft(null); setShowExerciseGoalModal(false);
     setShowWeightSheet(false); setShowWeightGoalModal(false); setShowNutritionGoalModal(false);
-    setShowImageViewer(null); setBowelDraft(null);
+    setShowImageViewer(null); setBowelDraft(null); setDeletingMeal(null);
   };
   const closeCard = () => { closeSteps(); setActiveEntry(null); };
 
@@ -414,6 +414,7 @@ export default function DiaryScreen() {
   const step =
     showImageViewer ? { title: "Photos", back: () => setShowImageViewer(null) }
     : bowelDraft ? { title: bowelDraft.id ? "Edit entry" : "Add entry", back: () => setBowelDraft(null) }
+    : deletingMeal ? { title: "Delete meal?", back: () => setDeletingMeal(null) }
     : showMealModal ? { title: editingMealId ? "Edit meal" : "Add food", back: () => setShowMealModal(false) }
     : waterDraft ? { title: waterDraft.id ? "Edit water" : "Add water", back: () => setWaterDraft(null) }
     : showGoalModal ? { title: "Water goal", back: () => setShowGoalModal(false) }
@@ -425,6 +426,18 @@ export default function DiaryScreen() {
     : showWeightGoalModal ? { title: "Weight goal", back: () => setShowWeightGoalModal(false) }
     : showNutritionGoalModal ? { title: "Nutrition goals", back: () => setShowNutritionGoalModal(false) }
     : null;
+
+  const openNutritionGoals = () => {
+    setNutCalGoal(String(calorieGoal)); setNutProGoal(String(proteinGoal)); setNutCarbGoal(String(carbsGoal)); setNutFatGoal(String(fatsGoal)); setNutFibGoal(String(fiberGoal));
+    setShowNutritionGoalModal(true);
+  };
+  // Above the list on an empty day, below "Add food" once there are meals.
+  const goalsButton = (
+    <TouchableOpacity testID="edit-goals" accessibilityRole="button" style={[styles.goalsButton, { backgroundColor: colors.accent }]} onPress={openNutritionGoals}>
+      <Feather name="target" size={18} color={colors.onGold} />
+      <Text style={[styles.goalsButtonText, { color: colors.onGold }]}>Edit goals</Text>
+    </TouchableOpacity>
+  );
 
   const hasAnyNutrition = todayNutrition.calories > 0 || todayNutrition.protein > 0 || todayNutrition.carbs > 0 || todayNutrition.fats > 0 || todayNutrition.fiber > 0;
 
@@ -490,6 +503,7 @@ export default function DiaryScreen() {
           {!step && <>
           {/* FOOD LOG */}
           {activeEntry === "food" && <View>
+            {todayMeals.length === 0 && goalsButton}
             {todayMeals.length === 0 ? (
               <View style={styles.emptyState}><Text style={[styles.emptyText, { color: colors.textSecondary }]}>No food logged today. Add a meal when you’re ready.</Text></View>
             ) : todayMeals.map((meal) => {
@@ -534,15 +548,14 @@ export default function DiaryScreen() {
               );
             })}
             <PrimaryButton label="Add food" colors={colors} onPress={() => openAddMeal()} />
+            {todayMeals.length > 0 && goalsButton}
+            <ReactionList date={today} colors={colors} />
 
             {/* Nutrition progress bars */}
             {hasAnyNutrition && (
               <View style={[styles.nutProgressSection, { borderTopColor: colors.border }]}>
                 <View style={styles.nutProgressHeader}>
                   <Text style={[styles.nutProgressTitle, { color: colors.textSecondary }]}>Daily Nutrition</Text>
-                  <TouchableOpacity onPress={() => { setNutCalGoal(String(calorieGoal)); setNutProGoal(String(proteinGoal)); setNutCarbGoal(String(carbsGoal)); setNutFatGoal(String(fatsGoal)); setNutFibGoal(String(fiberGoal)); setShowNutritionGoalModal(true); }}>
-                    <Text style={[styles.nutGoalBtn, { color: colors.tint }]}>Edit Goals</Text>
-                  </TouchableOpacity>
                 </View>
                 {calorieGoal > 0 && todayNutrition.calories > 0 && (
                   <NutProgressRow label="Calories" current={todayNutrition.calories} goal={calorieGoal} unit="cal" color="#EF4444" colors={colors} />
@@ -638,6 +651,18 @@ export default function DiaryScreen() {
             onPhotos={(photos) => openPhotoViewer(photos, 0)}
           />}
           </>}
+
+          {deletingMeal && <View>
+            <Text style={[styles.foodName, { color: colors.text }]}>{deletingMeal.foodDetails}</Text>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setDeletingMeal(null)}>
+                <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity testID="confirm-delete" style={[styles.saveBtn, { backgroundColor: colors.destructive }]} onPress={() => { deleteMeal(deletingMeal.id); setDeletingMeal(null); }}>
+                <Text style={styles.saveText}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          </View>}
 
           {showImageViewer && <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={(n) => { setViewerIndex(n); setShowImageViewer(viewerImages[n]); }} />}
 
@@ -971,6 +996,8 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 25, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerDate: { fontSize: 12, marginTop: 4 },
   smallHeading: { fontSize: 10, fontWeight: "700", letterSpacing: 1.45 },
+  goalsButton: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", padding: 14, borderRadius: 999, marginTop: 10, marginBottom: 4 },
+  goalsButtonText: { fontSize: 15, fontWeight: "700" as const },
   entriesHeading: { flexDirection: "row", justifyContent: "space-between", marginTop: 29, marginBottom: 9 },
   entriesDate: { fontSize: 10, letterSpacing: 1 },
   entryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },

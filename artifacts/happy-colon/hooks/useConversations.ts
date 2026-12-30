@@ -21,6 +21,8 @@ export interface SavedRequestOptions {
   mealType: string;
   preferences: string;
   gutState: string;
+  gutStateOther?: string;
+  mealTypeOther?: string;
   imageAttached: boolean;
 }
 

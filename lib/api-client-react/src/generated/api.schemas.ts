@@ -275,6 +275,10 @@ export interface AiMealAssistantInput {
   /** @maxItems 7 */
   redFlagSymptoms: AiMealAssistantInputRedFlagSymptomsItem[];
   gutState: AiMealAssistantInputGutState;
+  /** @maxLength 60 */
+  gutStateOther?: string;
+  /** @maxLength 60 */
+  mealTypeOther?: string;
   /** @maxItems 20 */
   learningHistory: string[];
   /** Summary of today's Diary entries, used to tailor suggestions. No notes or photos. */
