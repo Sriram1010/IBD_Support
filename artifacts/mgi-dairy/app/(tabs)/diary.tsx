@@ -1,8 +1,7 @@
 import React, { useState, useMemo, useCallback } from "react";
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Image, TextInput, Modal, Alert, Platform, useColorScheme,
-  KeyboardAvoidingView, TouchableWithoutFeedback, Keyboard,
+  Image, TextInput, Modal, Alert, Platform, useColorScheme, Pressable,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
@@ -19,6 +18,7 @@ import {
 import { SimpleTimeInput, parse24h } from "@/components/WheelPicker";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
+import { FloatingCard, CardOrigin } from "@/components/FloatingCard";
 
 const GAL_PRESETS = [
   { label: "0.5 gal", ml: 1893 },
@@ -30,49 +30,24 @@ const SLEEP_PRESETS = [6, 7, 8, 9];
 const EXERCISE_PRESETS = [20, 30, 45, 60];
 const WEIGHT_KG_PRESETS = [50, 60, 70, 80, 90, 100];
 
+type EntryKey = "food" | "water" | "sleep" | "weight" | "exercise" | "bowel";
+type IconName = React.ComponentProps<typeof Feather>["name"];
+
+const ENTRY_STYLE: Record<EntryKey, { title: string; icon: IconName; light: string; dark: string }> = {
+  food: { title: "Food log", icon: "coffee", light: "#F9D146", dark: "#5C4B12" },
+  water: { title: "Water", icon: "droplet", light: "#BFDCE5", dark: "#24424D" },
+  sleep: { title: "Sleep", icon: "moon", light: "#D9CEEB", dark: "#3B3152" },
+  weight: { title: "Weight", icon: "trending-up", light: "#C7D1AC", dark: "#3C4529" },
+  exercise: { title: "Exercise", icon: "activity", light: "#F5C3A8", dark: "#59361F" },
+  bowel: { title: "Bowel", icon: "calendar", light: "#E6DCC3", dark: "#484130" },
+};
+
 function getMealImages(meal: MealEntry): string[] {
   const imgs = meal.images ?? [];
   if (imgs.length > 0) return imgs;
   if (meal.imagePath) return [meal.imagePath];
   return [];
 }
-
-function KbSheet({ visible, onClose, title, children, insets, scrollable }: {
-  visible: boolean; onClose: () => void; title: string; children: React.ReactNode;
-  insets: { bottom: number }; scrollable?: boolean;
-}) {
-  const sheetColors = useColorScheme() === "dark" ? Colors.dark : Colors.light;
-  const inner = (
-    <View style={[shStyles.sheet, { paddingBottom: insets.bottom + 16, backgroundColor: sheetColors.surface }]}>
-      <View style={[shStyles.handle, { backgroundColor: sheetColors.border }]} />
-      <Text style={[shStyles.title, { color: sheetColors.text }]}>{title}</Text>
-      {children}
-    </View>
-  );
-  return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <View style={shStyles.overlay}>
-          <TouchableWithoutFeedback onPress={onClose}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-          {scrollable ? (
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0 }} contentContainerStyle={{ flexGrow: 0 }}>
-              <TouchableWithoutFeedback onPress={Keyboard.dismiss}>{inner}</TouchableWithoutFeedback>
-            </ScrollView>
-          ) : (
-            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>{inner}</TouchableWithoutFeedback>
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
-  );
-}
-
-const shStyles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
-  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "92%" },
-  handle: { width: 40, height: 4, borderRadius: 2, backgroundColor: "#E0D8F0", alignSelf: "center", marginBottom: 16 },
-  title: { fontSize: 20, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 16, color: "#1A1A2E" },
-});
 
 function Simple24hInput({ value, onChange, colors }: { value: string; onChange: (v: string) => void; colors: any }) {
   const [text, setText] = React.useState(value || "22:00");
@@ -88,7 +63,7 @@ function Simple24hInput({ value, onChange, colors }: { value: string; onChange: 
   return (
     <TextInput value={text} onChangeText={(t) => { setText(t); tryEmit(t); }}
       placeholder="22:00" keyboardType="numbers-and-punctuation" maxLength={5}
-      style={{ flex: 1, height: 32, borderRadius: 8, paddingHorizontal: 10, fontSize: 14, fontWeight: "600" as const, backgroundColor: colors.inputBg, color: colors.text }} />
+      style={{ flexGrow: 1, flexShrink: 1, minWidth: 0, height: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 16, fontWeight: "600" as const, backgroundColor: colors.inputBg, color: colors.text }} />
   );
 }
 
@@ -159,7 +134,8 @@ export default function DiaryScreen() {
   const [showWeightSheet, setShowWeightSheet] = useState(false);
   const [showWeightGoalModal, setShowWeightGoalModal] = useState(false);
   const [showNutritionGoalModal, setShowNutritionGoalModal] = useState(false);
-  const [activeEntry, setActiveEntry] = useState<"food" | "water" | "sleep" | "weight" | "exercise" | "bowel" | null>(null);
+  const [activeEntry, setActiveEntry] = useState<EntryKey | null>(null);
+  const [cardOrigin, setCardOrigin] = useState<CardOrigin | null>(null);
   const [bowelColor, setBowelColor] = useState<BowelLog["color"]>("green");
   const [bowelCount, setBowelCount] = useState("0");
   const [bowelPhotos, setBowelPhotos] = useState<string[]>([]);
@@ -273,7 +249,10 @@ export default function DiaryScreen() {
   const pickImages = () => selectImages((uris) => setMealImages((prev) => [...prev, ...uris]));
   const pickBowelPhotos = () => selectImages((uris) => setBowelPhotos((prev) => [...prev, ...uris]));
 
-  const openEntry = (key: NonNullable<typeof activeEntry>) => {
+  const tintFor = (key: EntryKey) => ENTRY_STYLE[key][colorScheme === "dark" ? "dark" : "light"];
+
+  const openEntry = (key: EntryKey, origin: CardOrigin) => {
+    setCardOrigin(origin);
     if (key === "bowel") {
       setBowelColor(todayBowel?.color ?? "green");
       setBowelCount(String(todayBowel?.count ?? 0));
@@ -513,116 +492,90 @@ export default function DiaryScreen() {
 
           <View style={styles.entryGrid}>
             {([
-              { key: "food", title: "Food log", icon: "coffee", value: `${todayMeals.length} ${todayMeals.length === 1 ? "meal" : "meals"}`, accent: "#FFFFFF", soft: colors.accent },
-              { key: "water", title: "Water", icon: "droplet", value: waterAmountDisplay, accent: "#FFFFFF", soft: colors.sage },
-              { key: "sleep", title: "Sleep", icon: "moon", value: todaySleep ? `${sleepHoursToday} h` : "Not logged", accent: "#FFFFFF", soft: colors.accent },
-              { key: "weight", title: "Weight", icon: "trending-up", value: todayWeight ? weightDisplayStr : "Not logged", accent: "#FFFFFF", soft: colors.sage },
-              { key: "exercise", title: "Exercise", icon: "activity", value: `${totalExerciseMin} min`, accent: "#FFFFFF", soft: colors.sage },
-              { key: "bowel", title: "Bowel", icon: "calendar", value: todayBowel ? `${todayBowel.count} today` : "Not logged", accent: "#FFFFFF", soft: colors.accent },
-            ] as const).map((entry) => (
-              <TouchableOpacity
-                key={entry.key}
-                testID={`diary-entry-${entry.key}`}
+              { key: "food", value: `${todayMeals.length} ${todayMeals.length === 1 ? "meal" : "meals"}` },
+              { key: "water", value: waterAmountDisplay },
+              { key: "sleep", value: todaySleep ? `${sleepHoursToday} h` : "Not logged" },
+              { key: "weight", value: todayWeight ? weightDisplayStr : "Not logged" },
+              { key: "exercise", value: `${totalExerciseMin} min` },
+              { key: "bowel", value: todayBowel ? `${todayBowel.count} today` : "Not logged" },
+            ] as const).map(({ key, value }) => (
+              <Pressable
+                key={key}
+                testID={`diary-entry-${key}`}
                 accessibilityRole="button"
-                accessibilityLabel={`${entry.title}, ${entry.value}, view details`}
-                accessibilityState={{ selected: activeEntry === entry.key }}
-                onPress={() => openEntry(entry.key)}
-                style={[styles.entryTile, {
-                  backgroundColor: activeEntry === entry.key ? entry.soft : colors.card,
-                  borderColor: activeEntry === entry.key ? entry.accent : colors.card,
-                }]}
+                accessibilityLabel={`${ENTRY_STYLE[key].title}, ${value}, view details`}
+                onPress={(e) => openEntry(key, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
+                style={({ pressed }) => [styles.entryTile, { backgroundColor: tintFor(key), transform: [{ scale: pressed ? 0.96 : 1 }] }]}
               >
                 <View style={styles.entryTileTop}>
-                  <View style={[styles.entryTileIcon, { backgroundColor: entry.soft }]}>
-                    <Feather name={entry.icon} size={18} color={entry.accent} />
+                  <View style={[styles.entryTileIcon, { backgroundColor: colors.background }]}>
+                    <Feather name={ENTRY_STYLE[key].icon} size={19} color={colors.text} />
                   </View>
-                  <Feather name="chevron-up" size={16} color={colors.textSecondary} style={{ transform: [{ rotate: "180deg" }] }} />
+                  <Feather name="arrow-up-right" size={20} color={colors.text} />
                 </View>
                 <View>
-                  <Text style={[styles.entryTileTitle, { color: colors.text }]}>{entry.title}</Text>
-                  <Text style={[styles.entryTileValue, { color: colors.textSecondary }]} numberOfLines={1}>{entry.value}</Text>
+                  <Text style={[styles.entryTileTitle, { color: colors.text }]}>{ENTRY_STYLE[key].title}</Text>
+                  <Text style={[styles.entryTileValue, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
                 </View>
-              </TouchableOpacity>
+              </Pressable>
             ))}
           </View>
         </AutoHideScrollView>
 
-        <Modal visible={activeEntry !== null} animationType="slide" transparent onRequestClose={() => setActiveEntry(null)}>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={shStyles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setActiveEntry(null)}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-              <View style={[styles.entrySheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16 }]}>
-                <View style={[shStyles.handle, { backgroundColor: colors.border }]} />
-                <View style={styles.entrySheetHeader}>
-                  <Text style={[styles.entrySheetTitle, { color: colors.text }]}>Today's {activeEntry === "food" ? "food log" : activeEntry}</Text>
-                  <TouchableOpacity accessibilityLabel="Close details" accessibilityRole="button" onPress={() => setActiveEntry(null)} style={styles.entryClose}>
-                    <Feather name="x" size={20} color={colors.textSecondary} />
-                  </TouchableOpacity>
-                </View>
-                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.entrySheetContent}>
+        <FloatingCard
+          visible={activeEntry !== null}
+          onClose={() => setActiveEntry(null)}
+          title={activeEntry ? `Today's ${ENTRY_STYLE[activeEntry].title.toLowerCase()}` : ""}
+          icon={ENTRY_STYLE[activeEntry ?? "food"].icon}
+          tint={tintFor(activeEntry ?? "food")}
+          origin={cardOrigin}
+        >
           {/* FOOD LOG */}
-          {activeEntry === "food" && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>Food Log</Text>
-              <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.leafLight }]} onPress={() => openEntryAction(openAddMeal)}>
-                <Feather name="plus" size={16} color={colors.leaf} />
-              </TouchableOpacity>
-            </View>
-
+          {activeEntry === "food" && <View>
             {todayMeals.length === 0 ? (
-               <View style={styles.emptyState}><Feather name="coffee" size={21} color={colors.leaf} /><Text style={[styles.emptyText, { color: colors.textSecondary }]}>No food logged today. Add a meal when you’re ready.</Text></View>
-            ) : (
-              <View>
-                <View style={[styles.tableHeader, { borderBottomColor: colors.border }]}>
-                  <Text style={[styles.thTime, { color: colors.textSecondary }]}>Time</Text>
-                  <Text style={[styles.thFood, { color: colors.textSecondary }]}>Food & Nutrition</Text>
-                  <Text style={[styles.thPhoto, { color: colors.textSecondary }]}>Photos</Text>
-                </View>
-                {todayMeals.map((meal) => {
-                  const imgs = getMealImages(meal);
-                  const hasNut = (meal.calories ?? 0) > 0 || (meal.protein ?? 0) > 0 || (meal.carbs ?? 0) > 0 || (meal.fats ?? 0) > 0 || (meal.fiber ?? 0) > 0;
-                  return (
-                    <View key={meal.id} style={[styles.mealRow, { borderTopColor: colors.borderLight }]}>
-                      <Text style={[styles.tdTime, { color: colors.text }]}>{displayTime(meal.time)}</Text>
-                      <View style={styles.tdFoodCol}>
-                        <Text style={[styles.foodName, { color: colors.text }]} numberOfLines={2}>{meal.foodDetails}</Text>
-                        {hasNut && (
-                          <View style={styles.nutTagRow}>
-                            {(meal.calories ?? 0) > 0 && <NutritionBadge label="cal" value={meal.calories!} unit="" color="#EF4444" />}
-                            {(meal.protein ?? 0) > 0 && <NutritionBadge label="P" value={meal.protein!} unit="g" color="#10B981" />}
-                            {(meal.carbs ?? 0) > 0 && <NutritionBadge label="C" value={meal.carbs!} unit="g" color="#3B82F6" />}
-                            {(meal.fats ?? 0) > 0 && <NutritionBadge label="F" value={meal.fats!} unit="g" color="#F97316" />}
-                            {(meal.fiber ?? 0) > 0 && <NutritionBadge label="Fb" value={meal.fiber!} unit="g" color="#8B5CF6" />}
+              <View style={styles.emptyState}><Text style={[styles.emptyText, { color: colors.textSecondary }]}>No food logged today. Add a meal when you’re ready.</Text></View>
+            ) : todayMeals.map((meal) => {
+              const imgs = getMealImages(meal);
+              const hasNut = (meal.calories ?? 0) > 0 || (meal.protein ?? 0) > 0 || (meal.carbs ?? 0) > 0 || (meal.fats ?? 0) > 0 || (meal.fiber ?? 0) > 0;
+              return (
+                <View key={meal.id} style={[styles.mealRow, { backgroundColor: colors.card }]}>
+                  <View style={styles.mealTopRow}>
+                    {imgs.length > 0 ? (
+                      <TouchableOpacity accessibilityLabel="View meal photos" onPress={() => openEntryAction(() => openPhotoViewer(imgs, 0))}>
+                        <Image source={{ uri: imgs[0] }} style={styles.thumbnail} />
+                        {imgs.length > 1 && (
+                          <View style={[styles.photoCountBadge, { backgroundColor: colors.purple }]}>
+                            <Text style={styles.photoCountText}>+{imgs.length - 1}</Text>
                           </View>
                         )}
-                      </View>
-                      <View style={styles.tdPhotoCol}>
-                        {imgs.length > 0 ? (
-                          <TouchableOpacity onPress={() => openEntryAction(() => openPhotoViewer(imgs, 0))}>
-                            <Image source={{ uri: imgs[0] }} style={styles.thumbnail} />
-                            {imgs.length > 1 && (
-                              <View style={[styles.photoCountBadge, { backgroundColor: colors.purple }]}>
-                                <Text style={styles.photoCountText}>+{imgs.length - 1}</Text>
-                              </View>
-                            )}
-                          </TouchableOpacity>
-                        ) : (
-                          <View style={[styles.noPhoto, { backgroundColor: colors.borderLight }]}><Feather name="image" size={14} color={colors.placeholder} /></View>
-                        )}
-                      </View>
-                      <View style={styles.mealActions}>
-                        <TouchableOpacity style={[styles.mealActionBtn, { backgroundColor: colors.sectionBg }]} onPress={() => openEntryAction(() => openEditMeal(meal))}>
-                          <Feather name="edit-2" size={12} color={colors.tint} />
-                        </TouchableOpacity>
-                        <TouchableOpacity style={[styles.mealActionBtn, { backgroundColor: "#FEE2E2" }]} onPress={() => handleDeleteMeal(meal)}>
-                          <Feather name="trash-2" size={12} color="#EF4444" />
-                        </TouchableOpacity>
-                      </View>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={[styles.thumbnail, styles.noPhoto, { backgroundColor: colors.background }]}><Feather name="coffee" size={18} color={colors.textSecondary} /></View>
+                    )}
+                    <View style={styles.tdFoodCol}>
+                      <Text style={[styles.foodName, { color: colors.text }]} numberOfLines={2}>{meal.foodDetails}</Text>
+                      <Text style={[styles.tdTime, { color: colors.textSecondary }]}>{displayTime(meal.time)}</Text>
                     </View>
-                  );
-                })}
-              </View>
-            )}
+                    <TouchableOpacity accessibilityLabel="Edit meal" style={[styles.mealActionBtn, { backgroundColor: colors.background }]} onPress={() => openEntryAction(() => openEditMeal(meal))}>
+                      <Feather name="edit-2" size={15} color={colors.text} />
+                    </TouchableOpacity>
+                    <TouchableOpacity accessibilityLabel="Delete meal" style={[styles.mealActionBtn, { backgroundColor: colors.background }]} onPress={() => handleDeleteMeal(meal)}>
+                      <Feather name="trash-2" size={15} color={colors.destructive} />
+                    </TouchableOpacity>
+                  </View>
+                  {hasNut && (
+                    <View style={styles.nutTagRow}>
+                      {(meal.calories ?? 0) > 0 && <NutritionBadge label="cal" value={meal.calories!} unit="" color="#EF4444" />}
+                      {(meal.protein ?? 0) > 0 && <NutritionBadge label="protein" value={meal.protein!} unit="g" color="#10B981" />}
+                      {(meal.carbs ?? 0) > 0 && <NutritionBadge label="carbs" value={meal.carbs!} unit="g" color="#3B82F6" />}
+                      {(meal.fats ?? 0) > 0 && <NutritionBadge label="fat" value={meal.fats!} unit="g" color="#F97316" />}
+                      {(meal.fiber ?? 0) > 0 && <NutritionBadge label="fibre" value={meal.fiber!} unit="g" color="#8B5CF6" />}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+            <PrimaryButton label="Add food" colors={colors} onPress={() => openEntryAction(openAddMeal)} />
 
             {/* Nutrition progress bars */}
             {hasAnyNutrition && (
@@ -660,150 +613,62 @@ export default function DiaryScreen() {
           </View>}
 
           {/* WATER */}
-          {activeEntry === "water" && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.waterHeaderRow}>
-              <View style={styles.waterTitleRow}>
-                <Feather name="droplet" size={16} color={colors.teal} />
-                <Text style={[styles.cardTitle, { color: colors.text, marginLeft: 6 }]}>Water</Text>
-              </View>
-              <View style={styles.waterHeaderRight}>
-                <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1 }]}>
-                  <TouchableOpacity style={[styles.toggleBtn, waterUnit === "ml" && { backgroundColor: colors.teal }]} onPress={() => setWaterUnit("ml")}>
-                    <Text style={[styles.toggleBtnText, { color: waterUnit === "ml" ? "#fff" : colors.textSecondary }]}>ml</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.toggleBtn, waterUnit === "gal" && { backgroundColor: colors.teal }]} onPress={() => setWaterUnit("gal")}>
-                    <Text style={[styles.toggleBtnText, { color: waterUnit === "gal" ? "#fff" : colors.textSecondary }]}>gal</Text>
-                  </TouchableOpacity>
-                </View>
-                <TouchableOpacity style={[styles.addWaterBtn, { backgroundColor: colors.teal }]} onPress={() => openEntryAction(() => setShowWaterModal(true))}>
-                  <Text style={styles.addWaterBtnText}>+ Add</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            <View style={[styles.amountCard, { backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]}>
-              <Text style={[styles.amountBig, { color: colors.teal }]}>{waterAmountDisplay}</Text>
-              <TouchableOpacity style={[styles.goalChip, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
-                onPress={() => openEntryAction(() => { setGoalInput(mlToGallons(waterGoalMl)); setGoalUnit("gal"); setShowGoalModal(true); })}>
-                <Text style={[styles.goalChipText, { color: colors.textSecondary }]}>Goal: {goalDisplayStr}</Text>
-                <Feather name="chevron-down" size={12} color={colors.textSecondary} style={{ marginLeft: 2 }} />
-              </TouchableOpacity>
-            </View>
+          {activeEntry === "water" && <View>
+            <Segmented options={[["ml", "ml"], ["gal", "gal"]]} value={waterUnit} onChange={setWaterUnit} colors={colors} />
+            <Hero value={waterAmountDisplay} caption={`${Math.round(waterPct)}% of daily goal`} colors={colors} />
             <GoalProgressBar pct={waterPct} />
-            <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>{Math.round(waterPct)}% of daily goal</Text>
+            <GoalRow label={`Goal: ${goalDisplayStr}`} colors={colors}
+              onPress={() => openEntryAction(() => { setGoalInput(mlToGallons(waterGoalMl)); setGoalUnit("gal"); setShowGoalModal(true); })} />
+            <PrimaryButton label="Add water" colors={colors} onPress={() => openEntryAction(() => setShowWaterModal(true))} />
           </View>}
 
           {/* SLEEP */}
-          {activeEntry === "sleep" && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>Sleep</Text>
-              <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.purple }]} onPress={() => openEntryAction(openSleep)}>
-                <Feather name="plus" size={16} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-            {todaySleep ? (
-              <TouchableOpacity onPress={() => openEntryAction(openSleep)}>
-                <View style={styles.sleepRow}>
-                  <SleepStat label="Bedtime" value={todaySleep.bedtime} colors={colors} />
-                  <SleepStat label="Wake" value={todaySleep.wakeTime} colors={colors} />
-                  <SleepStat label="Total" value={totalHoursStr} colors={colors} highlight />
-                </View>
-                <View style={[styles.amountCard, { backgroundColor: colors.surface, marginTop: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]}>
-                  <Text style={[styles.amountBig, { color: colors.goldText, fontSize: 24 }]}>{sleepHoursToday}h</Text>
-                  <TouchableOpacity style={[styles.goalChip, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
-                    onPress={(e) => { e.stopPropagation?.(); openEntryAction(() => { setSleepGoalInput(String(sleepGoalHours)); setShowSleepGoalModal(true); }); }}>
-                    <Text style={[styles.goalChipText, { color: colors.textSecondary }]}>Goal: {sleepGoalHours}h</Text>
-                    <Feather name="chevron-down" size={12} color={colors.textSecondary} style={{ marginLeft: 2 }} />
-                  </TouchableOpacity>
-                </View>
-                <GoalProgressBar pct={sleepPct} />
-                <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>{Math.round(sleepPct)}% of sleep goal</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity onPress={() => openEntryAction(openSleep)}>
-                <View style={styles.emptyState}><Feather name="moon" size={24} color={colors.placeholder} /><Text style={[styles.emptyText, { color: colors.placeholder }]}>Tap to log your sleep</Text></View>
-              </TouchableOpacity>
-            )}
+          {activeEntry === "sleep" && <View>
+            {todaySleep ? <>
+              <Hero value={`${sleepHoursToday} h`} caption={`${Math.round(sleepPct)}% of sleep goal`} colors={colors} />
+              <GoalProgressBar pct={sleepPct} />
+              <View style={[styles.sleepRow, { backgroundColor: colors.card }]}>
+                <SleepStat label="Bedtime" value={todaySleep.bedtime} colors={colors} />
+                <SleepStat label="Wake" value={todaySleep.wakeTime} colors={colors} />
+                <SleepStat label="Total" value={totalHoursStr} colors={colors} highlight />
+              </View>
+            </> : <Hero value="—" caption="No sleep logged today" colors={colors} />}
+            <GoalRow label={`Goal: ${sleepGoalHours}h`} colors={colors}
+              onPress={() => openEntryAction(() => { setSleepGoalInput(String(sleepGoalHours)); setShowSleepGoalModal(true); })} />
+            <PrimaryButton label={todaySleep ? "Edit sleep" : "Log sleep"} colors={colors} onPress={() => openEntryAction(openSleep)} />
           </View>}
 
           {/* WEIGHT */}
-          {activeEntry === "weight" && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.waterHeaderRow}>
-              <View style={styles.waterTitleRow}>
-                <Feather name="trending-up" size={16} color={colors.purple} />
-                <Text style={[styles.cardTitle, { color: colors.text, marginLeft: 6 }]}>Weight</Text>
-              </View>
-              <View style={styles.waterHeaderRight}>
-                <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1 }]}>
-                  <TouchableOpacity style={[styles.toggleBtn, weightUnit === "kg" && { backgroundColor: colors.purple }]} onPress={() => setWeightUnit("kg")}>
-                    <Text style={[styles.toggleBtnText, { color: weightUnit === "kg" ? "#fff" : colors.textSecondary }]}>kg</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.toggleBtn, weightUnit === "lbs" && { backgroundColor: colors.purple }]} onPress={() => setWeightUnit("lbs")}>
-                    <Text style={[styles.toggleBtnText, { color: weightUnit === "lbs" ? "#fff" : colors.textSecondary }]}>lbs</Text>
-                  </TouchableOpacity>
-                </View>
-                <TouchableOpacity style={[styles.addWaterBtn, { backgroundColor: colors.purple }]} onPress={() => openEntryAction(openWeight)}>
-                  <Text style={styles.addWaterBtnText}>{todayWeight ? "Edit" : "+ Log"}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-            {todayWeight ? (
-              <TouchableOpacity onPress={() => openEntryAction(openWeight)}>
-                <View style={[styles.amountCard, { backgroundColor: colors.surface, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]}>
-                  <Text style={[styles.amountBig, { color: colors.purple }]}>{weightDisplayStr}</Text>
-                  <TouchableOpacity style={[styles.goalChip, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
-                    onPress={(e) => { e.stopPropagation?.(); openEntryAction(() => { setWeightGoalInput(weightUnit === "kg" ? String(weightGoalKg) : kgToLbs(weightGoalKg)); setWeightGoalUnit(weightUnit); setShowWeightGoalModal(true); }); }}>
-                    <Text style={[styles.goalChipText, { color: colors.textSecondary }]}>Goal: {weightGoalDisplay}</Text>
-                    <Feather name="chevron-down" size={12} color={colors.textSecondary} style={{ marginLeft: 2 }} />
-                  </TouchableOpacity>
-                </View>
-                {todayWeight.notes ? <Text style={[styles.progressLabel, { color: colors.textSecondary, marginTop: 4 }]}>{todayWeight.notes}</Text> : null}
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity onPress={() => openEntryAction(openWeight)}>
-                <View style={styles.emptyState}><Feather name="trending-up" size={24} color={colors.placeholder} /><Text style={[styles.emptyText, { color: colors.placeholder }]}>Tap to log your weight</Text></View>
-              </TouchableOpacity>
-            )}
+          {activeEntry === "weight" && <View>
+            <Segmented options={[["kg", "kg"], ["lbs", "lbs"]]} value={weightUnit} onChange={setWeightUnit} colors={colors} />
+            <Hero value={weightDisplayStr} caption={todayWeight ? todayWeight.notes || "Logged today" : "No weight logged today"} colors={colors} />
+            <GoalRow label={`Goal: ${weightGoalDisplay}`} colors={colors}
+              onPress={() => openEntryAction(() => { setWeightGoalInput(weightUnit === "kg" ? String(weightGoalKg) : kgToLbs(weightGoalKg)); setWeightGoalUnit(weightUnit); setShowWeightGoalModal(true); })} />
+            <PrimaryButton label={todayWeight ? "Edit weight" : "Log weight"} colors={colors} onPress={() => openEntryAction(openWeight)} />
           </View>}
 
           {/* EXERCISE */}
-          {activeEntry === "exercise" && <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.text }]}>Exercise</Text>
-              <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.purple }]} onPress={() => openEntryAction(openExercise)}>
-                <Feather name="plus" size={16} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
-            {todayExercise && totalExerciseMin > 0 ? (
-              <TouchableOpacity onPress={() => openEntryAction(openExercise)}>
-                <View style={styles.exerciseGrid}>
-                  {(todayExercise.running ?? 0) > 0 && <ExerciseTile icon="activity" label="Running" value={todayExercise.running} colors={colors} />}
-                  {(todayExercise.walking ?? 0) > 0 && <ExerciseTile icon="navigation" label="Walking" value={todayExercise.walking} colors={colors} />}
-                  {(todayExercise.strengthTraining ?? 0) > 0 && <ExerciseTile icon="zap" label="Strength" value={todayExercise.strengthTraining} colors={colors} />}
-                  {(todayExercise.cardio ?? 0) > 0 && <ExerciseTile icon="heart" label="Cardio" value={todayExercise.cardio} colors={colors} />}
-                  {(todayExercise.customActivities ?? []).map((a, i) => (
-                    <ExerciseTile key={i} icon="plus-circle" label={a.name} value={a.minutes} colors={colors} />
-                  ))}
-                </View>
-                <View style={[styles.amountCard, { backgroundColor: colors.surface, marginTop: 4, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]}>
-                  <Text style={[styles.amountBig, { color: colors.goldText, fontSize: 24 }]}>{totalExerciseMin} min</Text>
-                  <TouchableOpacity style={[styles.goalChip, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
-                    onPress={(e) => { e.stopPropagation?.(); openEntryAction(() => { setExerciseGoalInput(String(exerciseGoalMinutes)); setShowExerciseGoalModal(true); }); }}>
-                    <Text style={[styles.goalChipText, { color: colors.textSecondary }]}>Goal: {exerciseGoalMinutes}min</Text>
-                    <Feather name="chevron-down" size={12} color={colors.textSecondary} style={{ marginLeft: 2 }} />
-                  </TouchableOpacity>
-                </View>
-                <GoalProgressBar pct={exercisePct} />
-                <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>{Math.round(exercisePct)}% of exercise goal</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity onPress={() => openEntryAction(openExercise)}>
-                <View style={styles.emptyState}><Feather name="trending-up" size={24} color={colors.placeholder} /><Text style={[styles.emptyText, { color: colors.placeholder }]}>Tap to log exercise</Text></View>
-              </TouchableOpacity>
+          {activeEntry === "exercise" && <View>
+            <Hero value={`${totalExerciseMin} min`} caption={`${Math.round(exercisePct)}% of exercise goal`} colors={colors} />
+            <GoalProgressBar pct={exercisePct} />
+            {todayExercise && totalExerciseMin > 0 && (
+              <View style={styles.exerciseGrid}>
+                {(todayExercise.running ?? 0) > 0 && <ExerciseTile icon="activity" label="Running" value={todayExercise.running} colors={colors} />}
+                {(todayExercise.walking ?? 0) > 0 && <ExerciseTile icon="navigation" label="Walking" value={todayExercise.walking} colors={colors} />}
+                {(todayExercise.strengthTraining ?? 0) > 0 && <ExerciseTile icon="zap" label="Strength" value={todayExercise.strengthTraining} colors={colors} />}
+                {(todayExercise.cardio ?? 0) > 0 && <ExerciseTile icon="heart" label="Cardio" value={todayExercise.cardio} colors={colors} />}
+                {(todayExercise.customActivities ?? []).map((a, i) => (
+                  <ExerciseTile key={i} icon="plus-circle" label={a.name} value={a.minutes} colors={colors} />
+                ))}
+              </View>
             )}
+            <GoalRow label={`Goal: ${exerciseGoalMinutes} min`} colors={colors}
+              onPress={() => openEntryAction(() => { setExerciseGoalInput(String(exerciseGoalMinutes)); setShowExerciseGoalModal(true); })} />
+            <PrimaryButton label={totalExerciseMin > 0 ? "Edit exercise" : "Log exercise"} colors={colors} onPress={() => openEntryAction(openExercise)} />
           </View>}
 
           {/* BOWEL */}
-          {activeEntry === "bowel" && <View style={[styles.card, { backgroundColor: colors.surface }]}>
+          {activeEntry === "bowel" && <View>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Bowel movement color</Text>
             <View style={styles.bowelOptions}>
               {([
@@ -851,36 +716,20 @@ export default function DiaryScreen() {
               <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setActiveEntry(null)}>
                 <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity testID="save-bowel-log" style={[styles.saveBtn, { backgroundColor: colors.teal }]} onPress={handleSaveBowel}>
+              <TouchableOpacity testID="save-bowel-log" style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveBowel}>
                 <Text style={styles.saveText}>Save log</Text>
               </TouchableOpacity>
             </View>
           </View>}
-                </ScrollView>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
 
         {/* ADD/EDIT MEAL MODAL */}
-        <Modal visible={showMealModal} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={shStyles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setShowMealModal(false)}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-              <View style={[shStyles.sheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + 16, maxHeight: "92%" }]}>
-                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  <View style={[shStyles.handle, { backgroundColor: colors.border }]} />
-                  <Text style={[shStyles.title, { color: colors.text }]}>{editingMealId ? "Edit Meal" : "Add Food"}</Text>
-
+        <FloatingCard visible={showMealModal} onClose={() => setShowMealModal(false)} title={editingMealId ? "Edit meal" : "Add food"} icon="coffee" tint={tintFor("food")} origin={cardOrigin}>
+                  <View style={styles.timeHeader}>
+                    <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginBottom: 0 }]}>Time</Text>
+                    <Segmented options={[["12h", "12h"], ["24h", "24h"]]} value={mealTimeFormat} onChange={setMealTimeFormat} colors={colors} />
+                  </View>
                   <View style={styles.modalTimeRow}>
-                    <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginRight: 10 }]}>
-                      <TouchableOpacity style={[styles.toggleBtn, mealTimeFormat === "12h" && { backgroundColor: colors.teal }]} onPress={() => setMealTimeFormat("12h")}>
-                        <Text style={[styles.toggleBtnText, { color: mealTimeFormat === "12h" ? "#fff" : colors.textSecondary }]}>12h</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={[styles.toggleBtn, mealTimeFormat === "24h" && { backgroundColor: colors.teal }]} onPress={() => setMealTimeFormat("24h")}>
-                        <Text style={[styles.toggleBtnText, { color: mealTimeFormat === "24h" ? "#fff" : colors.textSecondary }]}>24h</Text>
-                      </TouchableOpacity>
-                    </View>
                     {mealTimeFormat === "24h" ? (
                       <Simple24hInput value={mealTime} onChange={setMealTime} colors={colors} />
                     ) : (
@@ -933,14 +782,10 @@ export default function DiaryScreen() {
                       <Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text>
                     </TouchableOpacity>
                   </View>
-                </ScrollView>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
 
         {/* WATER MODAL */}
-        <KbSheet visible={showWaterModal} onClose={() => { setShowWaterModal(false); setWaterManual(""); setWaterNotes(""); setEditingWaterId(null); }} title="Log Water" insets={insets}>
+        <FloatingCard visible={showWaterModal} onClose={() => { setShowWaterModal(false); setWaterManual(""); setWaterNotes(""); setEditingWaterId(null); }} title="Log Water" icon="droplet" tint={tintFor("water")} origin={cardOrigin}>
           <View style={[styles.manualRow, { marginBottom: 0 }]}>
             <TextInput style={[styles.manualInput, { backgroundColor: colors.inputBg, color: colors.text }]} value={waterManual} onChangeText={setWaterManual} placeholder={`Amount in ${waterUnit}`} placeholderTextColor={colors.placeholder} keyboardType="decimal-pad" />
             <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.teal }]} onPress={handleManualWater}>
@@ -984,10 +829,10 @@ export default function DiaryScreen() {
               <Text style={styles.saveText}>Save</Text>
             </TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* WATER GOAL MODAL */}
-        <KbSheet visible={showGoalModal} onClose={() => setShowGoalModal(false)} title="Set Water Goal" insets={insets}>
+        <FloatingCard visible={showGoalModal} onClose={() => setShowGoalModal(false)} title="Set Water Goal" icon="droplet" tint={tintFor("water")} origin={cardOrigin}>
           <View style={styles.goalInputRow}>
             <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1 }]} value={goalInput} onChangeText={setGoalInput} keyboardType="decimal-pad" />
             <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginLeft: 10 }]}>
@@ -1010,16 +855,10 @@ export default function DiaryScreen() {
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowGoalModal(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveWaterGoal}><Text style={styles.saveText}>Save Goal</Text></TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* SLEEP SHEET */}
-        <Modal visible={showSleepSheet} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={shStyles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setShowSleepSheet(false)}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-              <View style={[shStyles.sheet, { paddingBottom: insets.bottom + 16, backgroundColor: colors.surface }]}>
-                <View style={[shStyles.handle, { backgroundColor: colors.border }]} />
-                <Text style={[shStyles.title, { color: colors.text }]}>Sleep Log</Text>
+        <FloatingCard visible={showSleepSheet} onClose={() => setShowSleepSheet(false)} title="Sleep log" icon="moon" tint={tintFor("sleep")} origin={cardOrigin}>
                 <View style={styles.formatToggleRow}>
                   <Text style={[styles.sleepPickerLabel, { color: colors.textSecondary, flex: 1 }]}>Time Format</Text>
                   <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1 }]}>
@@ -1048,13 +887,10 @@ export default function DiaryScreen() {
                   <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowSleepSheet(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
                   <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveSleep}><Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text></TouchableOpacity>
                 </View>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
 
         {/* SLEEP GOAL MODAL */}
-        <KbSheet visible={showSleepGoalModal} onClose={() => setShowSleepGoalModal(false)} title="Set Sleep Goal" insets={insets}>
+        <FloatingCard visible={showSleepGoalModal} onClose={() => setShowSleepGoalModal(false)} title="Set Sleep Goal" icon="moon" tint={tintFor("sleep")} origin={cardOrigin}>
           <Text style={[styles.hint, { color: colors.textSecondary }]}>Recommended: 7-9 hours for adults</Text>
           <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, width: "100%" }]} value={sleepGoalInput} onChangeText={setSleepGoalInput} keyboardType="decimal-pad" placeholder="Hours" placeholderTextColor={colors.placeholder} />
           <View style={[styles.presetsRow, { marginTop: 12 }]}>
@@ -1068,17 +904,10 @@ export default function DiaryScreen() {
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowSleepGoalModal(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveSleepGoal}><Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save Goal</Text></TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* EXERCISE SHEET */}
-        <Modal visible={showExerciseSheet} animationType="slide" transparent>
-          <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-            <View style={shStyles.overlay}>
-              <TouchableWithoutFeedback onPress={() => setShowExerciseSheet(false)}><View style={StyleSheet.absoluteFill} /></TouchableWithoutFeedback>
-              <View style={[shStyles.sheet, { paddingBottom: insets.bottom + 16, backgroundColor: colors.surface }]}>
-                <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                  <View style={[shStyles.handle, { backgroundColor: colors.border }]} />
-                  <Text style={[shStyles.title, { color: colors.text }]}>Log Exercise</Text>
+        <FloatingCard visible={showExerciseSheet} onClose={() => setShowExerciseSheet(false)} title="Log exercise" icon="activity" tint={tintFor("exercise")} origin={cardOrigin}>
                   <Text style={[styles.hint, { color: colors.textSecondary }]}>Enter duration in minutes for each activity</Text>
                   <ActivityInput icon="activity" label="Running" value={exRunning} onChange={setExRunning} colors={colors} />
                   <ActivityInput icon="navigation" label="Walking" value={exWalking} onChange={setExWalking} colors={colors} />
@@ -1126,14 +955,10 @@ export default function DiaryScreen() {
                     <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowExerciseSheet(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
                     <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveExercise}><Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text></TouchableOpacity>
                   </View>
-                </ScrollView>
-              </View>
-            </View>
-          </KeyboardAvoidingView>
-        </Modal>
+        </FloatingCard>
 
         {/* EXERCISE GOAL MODAL */}
-        <KbSheet visible={showExerciseGoalModal} onClose={() => setShowExerciseGoalModal(false)} title="Set Exercise Goal" insets={insets}>
+        <FloatingCard visible={showExerciseGoalModal} onClose={() => setShowExerciseGoalModal(false)} title="Set Exercise Goal" icon="activity" tint={tintFor("exercise")} origin={cardOrigin}>
           <View style={[styles.presetsRow, { marginBottom: 12, flexWrap: "wrap" }]}>
             {EXERCISE_PRESETS.map((m) => (
               <TouchableOpacity key={m} style={[styles.presetChip, { backgroundColor: exerciseGoalMinutes === m ? colors.purple : colors.sectionBg, borderColor: exerciseGoalMinutes === m ? colors.purple : colors.border, borderWidth: 1 }]} onPress={() => handleQuickExerciseGoal(m)}>
@@ -1146,10 +971,10 @@ export default function DiaryScreen() {
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowExerciseGoalModal(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveExerciseGoal}><Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save Goal</Text></TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* WEIGHT SHEET */}
-        <KbSheet visible={showWeightSheet} onClose={() => setShowWeightSheet(false)} title={todayWeight ? "Edit Weight" : "Log Weight"} insets={insets}>
+        <FloatingCard visible={showWeightSheet} onClose={() => setShowWeightSheet(false)} title={todayWeight ? "Edit Weight" : "Log Weight"} icon="trending-up" tint={tintFor("weight")} origin={cardOrigin}>
           <View style={styles.goalInputRow}>
             <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, flex: 1 }]} value={weightInput} onChangeText={setWeightInput} keyboardType="decimal-pad" placeholder={weightUnit === "kg" ? "e.g. 72.5" : "e.g. 159.8"} placeholderTextColor={colors.placeholder} />
             <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginLeft: 10 }]}>
@@ -1169,10 +994,10 @@ export default function DiaryScreen() {
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowWeightSheet(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveWeight}><Text style={styles.saveText}>Save</Text></TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* WEIGHT GOAL MODAL */}
-        <KbSheet visible={showWeightGoalModal} onClose={() => setShowWeightGoalModal(false)} title="Set Weight Goal" insets={insets}>
+        <FloatingCard visible={showWeightGoalModal} onClose={() => setShowWeightGoalModal(false)} title="Set Weight Goal" icon="trending-up" tint={tintFor("weight")} origin={cardOrigin}>
           <View style={styles.goalInputRow}>
             <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, flex: 1 }]} value={weightGoalInput} onChangeText={setWeightGoalInput} keyboardType="decimal-pad" placeholder={weightGoalUnit === "kg" ? "e.g. 70" : "e.g. 154"} placeholderTextColor={colors.placeholder} />
             <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginLeft: 10 }]}>
@@ -1184,10 +1009,10 @@ export default function DiaryScreen() {
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowWeightGoalModal(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveWeightGoal}><Text style={styles.saveText}>Save Goal</Text></TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* NUTRITION GOAL MODAL */}
-        <KbSheet visible={showNutritionGoalModal} onClose={() => setShowNutritionGoalModal(false)} title="Set Nutrition Goals" insets={insets} scrollable>
+        <FloatingCard visible={showNutritionGoalModal} onClose={() => setShowNutritionGoalModal(false)} title="Set Nutrition Goals" icon="coffee" tint={tintFor("food")} origin={cardOrigin}>
           <View style={styles.nutGrid}>
             <NutInput label="Calories" unit="cal" value={nutCalGoal} onChange={setNutCalGoal} colors={colors} />
             <NutInput label="Protein" unit="g" value={nutProGoal} onChange={setNutProGoal} colors={colors} />
@@ -1199,7 +1024,7 @@ export default function DiaryScreen() {
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowNutritionGoalModal(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveNutritionGoals}><Text style={styles.saveText}>Save Goals</Text></TouchableOpacity>
           </View>
-        </KbSheet>
+        </FloatingCard>
 
         {/* IMAGE VIEWER */}
         <Modal visible={!!showImageViewer} animationType="fade" transparent>
@@ -1226,6 +1051,46 @@ export default function DiaryScreen() {
           </View>
         </Modal>
       </View>
+  );
+}
+
+function PrimaryButton({ label, onPress, colors }: { label: string; onPress: () => void; colors: any }) {
+  return (
+    <TouchableOpacity accessibilityRole="button" style={[styles.primaryBtn, { backgroundColor: colors.purple }]} onPress={onPress}>
+      <Feather name="plus" size={17} color="#FFFFFF" />
+      <Text style={styles.saveText}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function Hero({ value, caption, colors }: { value: string; caption: string; colors: any }) {
+  return (
+    <View style={styles.hero}>
+      <Text style={[styles.heroValue, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={[styles.heroCaption, { color: colors.textSecondary }]}>{caption}</Text>
+    </View>
+  );
+}
+
+function GoalRow({ label, onPress, colors }: { label: string; onPress: () => void; colors: any }) {
+  return (
+    <TouchableOpacity accessibilityRole="button" style={[styles.goalRow, { backgroundColor: colors.card }]} onPress={onPress}>
+      <Feather name="target" size={16} color={colors.textSecondary} />
+      <Text style={[styles.goalRowText, { color: colors.text }]}>{label}</Text>
+      <Feather name="chevron-right" size={16} color={colors.textSecondary} />
+    </TouchableOpacity>
+  );
+}
+
+function Segmented<T extends string>({ options, value, onChange, colors }: { options: [T, string][]; value: T; onChange: (v: T) => void; colors: any }) {
+  return (
+    <View style={[styles.segmented, { backgroundColor: colors.card }]}>
+      {options.map(([key, label]) => (
+        <TouchableOpacity key={key} accessibilityRole="button" accessibilityState={{ selected: value === key }} style={[styles.segment, value === key && { backgroundColor: colors.purple }]} onPress={() => onChange(key)}>
+          <Text style={[styles.toggleBtnText, { color: value === key ? "#FFFFFF" : colors.textSecondary }]}>{label}</Text>
+        </TouchableOpacity>
+      ))}
+    </View>
   );
 }
 
@@ -1286,6 +1151,16 @@ function ActivityInput({ icon, label, value, onChange, colors }: { icon: string;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  mealTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  timeHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  primaryBtn: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", padding: 15, borderRadius: 999, marginTop: 14 },
+  hero: { alignItems: "center", paddingVertical: 14 },
+  heroValue: { fontSize: 46, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -1.5 },
+  heroCaption: { fontSize: 13, marginTop: 2, textAlign: "center" },
+  goalRow: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 20, marginTop: 10 },
+  goalRowText: { flex: 1, fontSize: 14, fontWeight: "600" as const },
+  segmented: { flexDirection: "row", alignSelf: "center", borderRadius: 999, padding: 4 },
+  segment: { paddingHorizontal: 18, paddingVertical: 7, borderRadius: 999 },
   header: { paddingHorizontal: 22, paddingBottom: 13, borderBottomWidth: 1 },
   headerTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brandLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1.7, marginBottom: 5 },
@@ -1294,18 +1169,12 @@ const styles = StyleSheet.create({
   smallHeading: { fontSize: 10, fontWeight: "700", letterSpacing: 1.45 },
   entriesHeading: { flexDirection: "row", justifyContent: "space-between", marginTop: 29, marginBottom: 9 },
   entriesDate: { fontSize: 10, letterSpacing: 1 },
-  entryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  entryTile: { width: "48%", minHeight: 128, borderWidth: 1.5, borderRadius: 24, padding: 14, justifyContent: "space-between" },
+  entryGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  entryTile: { width: "48%", flexGrow: 1, minHeight: 152, borderRadius: 30, padding: 16, justifyContent: "space-between" },
   entryTileTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  entryTileIcon: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  entryTileTitle: { fontSize: 17, fontFamily: "BricolageGrotesque_700Bold" },
-  entryTileValue: { fontSize: 12, marginTop: 3 },
-  entrySheet: { width: "100%", maxHeight: "88%", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingTop: 14 },
-  entrySheetHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 4 },
-  entrySheetTitle: { fontSize: 19, fontWeight: "700", textTransform: "capitalize" },
-  entryClose: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
-  entrySheetContent: { paddingHorizontal: 20, paddingBottom: 12 },
-  card: { paddingTop: 8, paddingBottom: 12, shadowOpacity: 0, elevation: 0 },
+  entryTileIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  entryTileTitle: { fontSize: 13, fontWeight: "600" as const },
+  entryTileValue: { fontSize: 22, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5, marginTop: 2 },
   bowelOptions: { gap: 8, marginTop: 6 },
   bowelOption: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 12, minHeight: 46 },
   bowelDot: { width: 14, height: 14, borderRadius: 7 },
@@ -1315,38 +1184,21 @@ const styles = StyleSheet.create({
   bowelCountInput: { width: 38, textAlign: "center", fontSize: 20, fontWeight: "600" },
   bowelCountCaption: { fontSize: 12, flex: 1 },
   bowelPhotoButton: { borderWidth: 1, borderStyle: "dashed", borderRadius: 12, minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 14, gap: 10, marginTop: 6 },
-  cardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
-  cardTitle: { fontSize: 17, fontWeight: "600" as const },
-  addBtn: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
   emptyState: { alignItems: "center", paddingVertical: 19, gap: 8 },
   emptyText: { fontSize: 12, textAlign: "center", lineHeight: 17 },
-  tableHeader: { flexDirection: "row", paddingBottom: 8, borderBottomWidth: 1, alignItems: "center", gap: 6 },
-  tableHeaderLeft: { flexDirection: "row", alignItems: "center", flex: 1 },
-  tableHeaderRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  thTime: { width: 52, fontSize: 11, fontWeight: "600" as const },
-  thFood: { flex: 1, fontSize: 11, fontWeight: "600" as const },
-  thNut: { width: 0 },
-  thPhoto: { fontSize: 11, fontWeight: "600" as const },
-  fmtToggle: { flexDirection: "row", borderRadius: 6, overflow: "hidden" },
-  fmtBtn: { paddingHorizontal: 6, paddingVertical: 3 },
-  fmtBtnText: { fontSize: 10, fontWeight: "600" as const },
-  modalTimeRow: { flexDirection: "row", alignItems: "center", marginBottom: 0 },
-  mealRow: { flexDirection: "row", alignItems: "flex-start", paddingVertical: 10, borderTopWidth: 0.5, gap: 6 },
-  tdTime: { width: 60, fontSize: 11, paddingTop: 2 },
-  tdFoodCol: { flex: 1 },
-  foodName: { fontSize: 13 },
-  nutTagRow: { flexDirection: "row", flexWrap: "wrap", gap: 3, marginTop: 4 },
+  modalTimeRow: { flexDirection: "row", alignItems: "center" },
+  mealRow: { borderRadius: 22, padding: 12, marginBottom: 10 },
+  tdTime: { fontSize: 12, marginTop: 2 },
+  tdFoodCol: { flex: 1, minWidth: 0 },
+  foodName: { fontSize: 15, fontWeight: "600" as const },
+  nutTagRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 },
   nutBadge: { paddingHorizontal: 5, paddingVertical: 2, borderRadius: 5 },
   nutBadgeText: { fontSize: 10, fontWeight: "600" as const },
-  tdNutCol: { width: 0 },
-  nutEmpty: { fontSize: 12 },
-  tdPhotoCol: { width: 46, alignItems: "center", paddingTop: 2 },
-  thumbnail: { width: 40, height: 40, borderRadius: 6 },
-  noPhoto: { width: 40, height: 40, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  thumbnail: { width: 48, height: 48, borderRadius: 16 },
+  noPhoto: { alignItems: "center", justifyContent: "center" },
   photoCountBadge: { position: "absolute", bottom: 2, right: 2, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 6, minWidth: 16, alignItems: "center" },
   photoCountText: { color: "#fff", fontSize: 9, fontWeight: "700" as const },
-  mealActions: { flexDirection: "column", gap: 4, paddingTop: 2 },
-  mealActionBtn: { width: 26, height: 26, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  mealActionBtn: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
   nutProgressSection: { borderTopWidth: 0.5, marginTop: 12, paddingTop: 12 },
   nutProgressHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
   nutProgressTitle: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.4 },
@@ -1367,22 +1219,12 @@ const styles = StyleSheet.create({
   cameraBtnText: { fontSize: 14, fontWeight: "500" as const },
   previewImage: { width: 72, height: 72, borderRadius: 8 },
   removePhotoBtn: { position: "absolute", top: 3, right: 3, backgroundColor: "rgba(0,0,0,0.65)", width: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  waterHeaderRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
-  waterTitleRow: { flexDirection: "row", alignItems: "center" },
-  waterHeaderRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   toggleGroup: { flexDirection: "row", borderRadius: 8, overflow: "hidden" },
   toggleBtn: { paddingHorizontal: 12, paddingVertical: 6 },
   toggleBtnText: { fontSize: 13, fontWeight: "600" as const },
-  addWaterBtn: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999 },
-  addWaterBtnText: { color: "#fff", fontSize: 13, fontWeight: "700" as const },
-  amountCard: { borderRadius: 0, paddingVertical: 9, paddingHorizontal: 1, marginBottom: 8 },
-  amountBig: { fontSize: 25, fontWeight: "700" as const, letterSpacing: -0.7 },
-  goalChip: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-  goalChipText: { fontSize: 12 },
   progressTrack: { height: 7, borderRadius: 4, overflow: "hidden", marginBottom: 6 },
   progressFill: { height: 7, borderRadius: 4 },
-  progressLabel: { fontSize: 12 },
-  sleepRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 4 },
+  sleepRow: { flexDirection: "row", borderRadius: 20, paddingVertical: 14, marginTop: 6 },
   sleepStat: { alignItems: "center", flex: 1 },
   sleepStatLabel: { fontSize: 11, marginBottom: 4 },
   sleepStatValue: { fontSize: 18, fontWeight: "600" as const },
@@ -1392,7 +1234,7 @@ const styles = StyleSheet.create({
   sleepTotalBox: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 10 },
   sleepTotalText: { fontSize: 16, fontWeight: "600" as const },
   sleepNotesInput: { borderRadius: 10, padding: 12, fontSize: 14, minHeight: 60, textAlignVertical: "top" },
-  exerciseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 },
+  exerciseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
   exTile: { width: "48%", paddingVertical: 8, paddingHorizontal: 8, borderRadius: 10, alignItems: "center" },
   exTileValue: { fontSize: 14, fontWeight: "700" as const, marginBottom: 1 },
   exTileLabel: { fontSize: 10 },
@@ -1418,7 +1260,7 @@ const styles = StyleSheet.create({
   foodInput: { flex: 1, fontSize: 15, lineHeight: 22 },
   micBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginLeft: 8, marginTop: 2 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },
-  cancelBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
+  cancelBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },
   saveBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },

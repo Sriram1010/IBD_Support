@@ -1,7 +1,7 @@
 - [Externalized AI SDK runtime dependency](externalized-ai-sdk.md) — server bundles may externalize provider SDKs, requiring a direct runtime dependency in the server package.
 - [Assistant-first navigation](assistant-first-navigation.md) — keep primary tabs focused while retaining all existing health records through More.
 - [GitHub push authentication](github-push-auth.md) — connected GitHub API access does not guarantee Git CLI credentials; preserve commit identity when using the API.
-- [Diary entry interaction](diary-entry-interaction.md) — use bottom sheets for daily tile details, not inline expansion; Diary bowel logs must stay in sync with Calendar.
+- [Diary entry interaction](diary-entry-interaction.md) — daily tiles open as zooming floating cards, not bottom sheets or inline; Diary bowel logs must stay in sync with Calendar.
 - [Expo React catalog alignment](expo-react-catalog.md) — match the workspace React catalog to Expo's SDK pin to avoid duplicate React instances in native modules.
 - [Expo Router tab visibility](expo-router-tab-visibility.md) — SDK 58 redirects away from navigation-hidden tabs; hide only the bar item for secondary records.
 - [Private Guide history](private-guide-history.md) — cloud conversation memory is separate from local Diary storage; preserve the existing privacy scope.

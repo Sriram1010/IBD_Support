@@ -213,7 +213,7 @@ export function SimpleTimeInput({
   };
 
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexGrow: 1, flexShrink: 1, minWidth: 0 }}>
       <TextInput
         value={text}
         onChangeText={(t) => { setText(t); tryEmit(t, period); }}
@@ -222,10 +222,11 @@ export function SimpleTimeInput({
         maxLength={5}
         style={{
           flex: 1,
-          height: 32,
-          borderRadius: 8,
-          paddingHorizontal: 10,
-          fontSize: 14,
+          minWidth: 0,
+          height: 44,
+          borderRadius: 12,
+          paddingHorizontal: 12,
+          fontSize: 16,
           fontWeight: "600" as const,
           backgroundColor: colors.inputBg,
           color: colors.text,
@@ -234,7 +235,8 @@ export function SimpleTimeInput({
       <View
         style={{
           flexDirection: "row",
-          borderRadius: 8,
+          flexShrink: 0,
+          borderRadius: 12,
           overflow: "hidden",
           borderWidth: 1,
           borderColor: colors.border,
@@ -242,25 +244,27 @@ export function SimpleTimeInput({
       >
         <TouchableOpacity
           style={{
-            paddingHorizontal: 11,
-            paddingVertical: 8,
+            height: 42,
+            paddingHorizontal: 15,
+            justifyContent: "center",
             backgroundColor: period === "AM" ? colors.teal : colors.sectionBg,
           }}
           onPress={() => { setPeriod("AM"); tryEmit(text, "AM"); }}
         >
-          <Text style={{ color: period === "AM" ? "#fff" : colors.textSecondary, fontWeight: "600" as const, fontSize: 9 }}>
+          <Text style={{ color: period === "AM" ? "#fff" : colors.textSecondary, fontWeight: "600" as const, fontSize: 13 }}>
             AM
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={{
-            paddingHorizontal: 11,
-            paddingVertical: 8,
+            height: 42,
+            paddingHorizontal: 15,
+            justifyContent: "center",
             backgroundColor: period === "PM" ? colors.teal : colors.sectionBg,
           }}
           onPress={() => { setPeriod("PM"); tryEmit(text, "PM"); }}
         >
-          <Text style={{ color: period === "PM" ? "#fff" : colors.textSecondary, fontWeight: "600" as const, fontSize: 9 }}>
+          <Text style={{ color: period === "PM" ? "#fff" : colors.textSecondary, fontWeight: "600" as const, fontSize: 13 }}>
             PM
           </Text>
         </TouchableOpacity>
