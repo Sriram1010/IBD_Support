@@ -9,6 +9,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
+import { WeightDial } from "@/components/WeightDial";
 import { BowelTrafficLight } from "@/components/BowelTrafficLight";
 import { useApp, MealEntry, CustomActivity, BowelLog } from "@/context/AppContext";
 import {
@@ -29,7 +30,6 @@ const GAL_PRESETS = [
 ];
 const SLEEP_PRESETS = [6, 7, 8, 9];
 const EXERCISE_PRESETS = [20, 30, 45, 60];
-const WEIGHT_KG_PRESETS = [50, 60, 70, 80, 90, 100];
 
 type EntryKey = "food" | "water" | "sleep" | "weight" | "exercise" | "bowel";
 type IconName = React.ComponentProps<typeof Feather>["name"];
@@ -454,6 +454,9 @@ export default function DiaryScreen() {
     setShowSleepSheet(true);
   };
 
+  // Where the dial starts when nothing has been typed yet.
+  const lastWeightKg = todayWeight?.weightKg ?? [...weightLogs].sort((a, b) => b.date.localeCompare(a.date))[0]?.weightKg ?? weightGoalKg;
+
   const openWeight = () => {
     if (todayWeight) {
       setWeightInput(weightUnit === "kg" ? todayWeight.weightKg.toFixed(1) : kgToLbs(todayWeight.weightKg));
@@ -637,6 +640,34 @@ export default function DiaryScreen() {
             <GoalProgressBar pct={waterPct} />
             <GoalRow value={goalDisplayStr} colors={colors}
               onPress={() => { setGoalInput(mlToGallons(waterGoalMl)); setGoalUnit("gal"); setShowGoalModal(true); }} />
+            {waterEntries.filter((w) => w.date === today).length > 0 && (
+            <View style={[styles.waterEntryList, { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 10 }]}>
+              <Text style={[styles.hint, { color: colors.textSecondary, marginBottom: 6, marginTop: 2 }]}>Today's entries</Text>
+              {waterEntries.filter((w) => w.date === today).sort((a, b) => a.id.localeCompare(b.id)).map((w) => (
+                <View key={w.id}>
+                  {editingWaterId === w.id ? (
+                    <View style={styles.waterEntryRow}>
+                      <TextInput accessibilityLabel="Water amount" style={[styles.manualInput, { flex: 1, backgroundColor: colors.inputBg, color: colors.text, height: 38 }]} value={editWaterAmount} onChangeText={setEditWaterAmount} keyboardType="decimal-pad" autoFocus />
+                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.purple, height: 38, width: 38 }]} onPress={async () => {
+                        const amt = waterUnit === "gal" ? Math.round(parseFloat(editWaterAmount) * 3785.41) : Math.round(parseFloat(editWaterAmount));
+                        if (!isNaN(amt) && amt > 0) await updateWaterEntry(w.id, amt);
+                        setEditingWaterId(null);
+                      }} accessibilityLabel="Save water entry"><Feather name="check" size={16} color="#fff" /></TouchableOpacity>
+                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.sectionBg, height: 38, width: 38 }]} onPress={() => setEditingWaterId(null)}><Feather name="x" size={16} color={colors.textSecondary} /></TouchableOpacity>
+                    </View>
+                  ) : (
+                    <View style={styles.waterEntryRow}>
+                      <Feather name="clock" size={12} color={colors.placeholder} />
+                      <Text style={[styles.waterEntryTime, { color: colors.textSecondary }]}>{w.time ?? "—"}</Text>
+                      <Text style={[styles.waterEntryAmt, { color: colors.text }]}>{waterUnit === "gal" ? `${mlToGallons(w.amountMl)} gal` : `${w.amountMl} ml`}</Text>
+                      <TouchableOpacity accessibilityLabel={`Edit ${w.amountMl} ml entry`} hitSlop={10} onPress={() => { setEditingWaterId(w.id); setEditWaterAmount(waterUnit === "gal" ? mlToGallons(w.amountMl) : String(w.amountMl)); }}><Feather name="edit-2" size={14} color={colors.tint} /></TouchableOpacity>
+                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); deleteWaterEntry(w.id); }}><Feather name="trash-2" size={14} color="#EF4444" /></TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
             <PrimaryButton label="Add water" colors={colors} onPress={() => setShowWaterModal(true)} />
           </View>}
 
@@ -798,34 +829,6 @@ export default function DiaryScreen() {
               <Feather name="plus" size={18} color="#fff" />
             </TouchableOpacity>
           </View>
-          {waterEntries.filter((w) => w.date === today).length > 0 && (
-            <View style={[styles.waterEntryList, { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 14 }]}>
-              <Text style={[styles.hint, { color: colors.textSecondary, marginBottom: 6, marginTop: 2 }]}>Today's entries</Text>
-              {waterEntries.filter((w) => w.date === today).sort((a, b) => a.id.localeCompare(b.id)).map((w) => (
-                <View key={w.id}>
-                  {editingWaterId === w.id ? (
-                    <View style={styles.waterEntryRow}>
-                      <TextInput style={[styles.manualInput, { flex: 1, backgroundColor: colors.inputBg, color: colors.text, height: 38 }]} value={editWaterAmount} onChangeText={setEditWaterAmount} keyboardType="decimal-pad" autoFocus />
-                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.purple, height: 38, width: 38 }]} onPress={async () => {
-                        const amt = waterUnit === "gal" ? Math.round(parseFloat(editWaterAmount) * 3785.41) : Math.round(parseFloat(editWaterAmount));
-                        if (!isNaN(amt) && amt > 0) await updateWaterEntry(w.id, amt);
-                        setEditingWaterId(null);
-                      }}><Feather name="check" size={16} color="#fff" /></TouchableOpacity>
-                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.sectionBg, height: 38, width: 38 }]} onPress={() => setEditingWaterId(null)}><Feather name="x" size={16} color={colors.textSecondary} /></TouchableOpacity>
-                    </View>
-                  ) : (
-                    <View style={styles.waterEntryRow}>
-                      <Feather name="clock" size={12} color={colors.placeholder} />
-                      <Text style={[styles.waterEntryTime, { color: colors.textSecondary }]}>{w.time ?? "—"}</Text>
-                      <Text style={[styles.waterEntryAmt, { color: colors.text }]}>{waterUnit === "gal" ? `${mlToGallons(w.amountMl)} gal` : `${w.amountMl} ml`}</Text>
-                      <TouchableOpacity onPress={() => { setEditingWaterId(w.id); setEditWaterAmount(waterUnit === "gal" ? mlToGallons(w.amountMl) : String(w.amountMl)); }}><Feather name="edit-2" size={14} color={colors.tint} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); deleteWaterEntry(w.id); }}><Feather name="trash-2" size={14} color="#EF4444" /></TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-              ))}
-            </View>
-          )}
           <TextInput style={[styles.sleepNotesInput, { backgroundColor: colors.inputBg, color: colors.text, marginTop: 14 }]} value={waterNotes} onChangeText={setWaterNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline numberOfLines={2} />
           <View style={styles.modalButtons}>
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => { setShowWaterModal(false); setWaterManual(""); setWaterNotes(""); setEditingWaterId(null); }}>
@@ -983,15 +986,14 @@ export default function DiaryScreen() {
         {showWeightSheet && <>
           <View style={styles.goalInputRow}>
             <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, flex: 1 }]} value={weightInput} onChangeText={setWeightInput} keyboardType="decimal-pad" placeholder={weightUnit === "kg" ? "e.g. 72.5" : "e.g. 159.8"} placeholderTextColor={colors.placeholder} />
-            <Segmented options={[["kg", "kg"], ["lbs", "lbs"]]} value={weightUnit} onChange={setWeightUnit} colors={colors} />
+            <Segmented options={[["kg", "kg"], ["lbs", "lbs"]]} value={weightUnit} colors={colors} onChange={(unit) => {
+              const typed = parseFloat(weightInput);
+              if (unit !== weightUnit && typed > 0) setWeightInput(unit === "lbs" ? kgToLbs(typed) : lbsToKg(typed).toFixed(1));
+              setWeightUnit(unit);
+            }} />
           </View>
-          <View style={[styles.presetsRow, { flexWrap: "wrap", marginBottom: 12 }]}>
-            {WEIGHT_KG_PRESETS.map((kg) => (
-              <TouchableOpacity key={kg} style={[styles.presetChip, { backgroundColor: colors.sectionBg, borderColor: colors.border, borderWidth: 1 }]} onPress={() => setWeightInput(weightUnit === "kg" ? String(kg) : kgToLbs(kg))}>
-                <Text style={[styles.presetChipText, { color: colors.text }]}>{weightUnit === "kg" ? `${kg}kg` : `${kgToLbs(kg)}lbs`}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <WeightDial unit={weightUnit} onChange={setWeightInput}
+            value={parseFloat(weightInput) || (weightUnit === "kg" ? lastWeightKg : lastWeightKg * 2.20462)} />
           <TextInput style={[styles.sleepNotesInput, { backgroundColor: colors.inputBg, color: colors.text }]} value={weightNotes} onChangeText={setWeightNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline numberOfLines={2} />
           <View style={styles.modalButtons}>
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowWeightSheet(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
@@ -1248,7 +1250,7 @@ const styles = StyleSheet.create({
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
   hint: { fontSize: 13, marginBottom: 12 },
   manualRow: { flexDirection: "row", gap: 10, marginTop: 10 },
-  manualInput: { flex: 1, height: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 15 },
+  manualInput: { flex: 1, minWidth: 0, height: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 15 },
   manualAddBtn: { width: 48, height: 48, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   goalInputRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 16 },
   goalInput: { minWidth: 0, height: 52, borderRadius: 16, paddingHorizontal: 14, fontSize: 22, fontWeight: "600" as const },

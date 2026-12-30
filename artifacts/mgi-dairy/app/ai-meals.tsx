@@ -27,7 +27,8 @@ import { useApp as useAppContext } from "@/context/AppContext";
 import Colors from "@/constants/colors";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
 import { HealthSummary } from "@/components/AssistantParts";
-import { useDateString } from "@/hooks/useDateString";
+import { calcSleepHoursNum, useDateString } from "@/hooks/useDateString";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 import {
@@ -43,6 +44,8 @@ import {
 } from "@workspace/api-client-react";
 
 const MAX_IMAGE_BASE64_LENGTH = 11_184_812;
+const RECENT_IDEAS_KEY = "mgi_recent_suggestions";
+const BOWEL_WORDS = { green: "normal", yellow: "moderate", red: "severe" } as const;
 
 /** A question awaiting (re)send. clientRequestId is reused so the server can de-duplicate retries. */
 interface PendingRetry {
@@ -67,7 +70,7 @@ function AiMealsScreen() {
   const isGuideTab = pathname === "/" || pathname === "/guide";
 
   const {
-    foodTriggers, meals, symptomLogs, addMenuItem,
+    foodTriggers, meals, symptomLogs, addMenuItem, bowelLogs, sleepLogs, waterEntries, getTodayExercise,
     aiLearningEvents, addAiLearningEvent, clearAiLearningEvents, aiConsentGiven, setAiConsentGiven
   } = useAppContext();
 
@@ -76,8 +79,9 @@ function AiMealsScreen() {
   const [preferences, setPreferences] = useState("");
   const [prompt, setPrompt] = useState("");
   const [gutState, setGutState] = useState<AiMealAssistantInputGutState>("unknown");
-  const [shortcut, setShortcut] = useState<"check" | "reaction" | "ideas">("ideas");
-  const [showContext, setShowContext] = useState(false);
+  const [shortcut, setShortcut] = useState<"check" | "reaction" | "ideas" | "context" | null>(null);
+  // One choice at a time: the options panel is just another choice.
+  const showContext = shortcut === "context";
   const today = useDateString();
 
   const [imageUri, setImageUri] = useState<string | null>(null);
@@ -97,6 +101,11 @@ function AiMealsScreen() {
   const [consentSheet, setConsentSheet] = useState(false);
   const afterConsentRef = useRef<(() => void) | null>(null);
   const afterResetRef = useRef<{ retry?: PendingRetry; result?: AiMealAssistantResult } | null>(null);
+  // Dishes already offered, so tomorrow's ideas are different.
+  const recentIdeasRef = useRef<string[]>([]);
+  useEffect(() => {
+    AsyncStorage.getItem(RECENT_IDEAS_KEY).then((raw) => { if (raw) recentIdeasRef.current = JSON.parse(raw); }).catch(() => undefined);
+  }, []);
   // A link selects an ID, never supplies conversation data or bypasses server ownership checks.
   useEffect(() => {
     if (isSignedIn && typeof linkedConversationId === "string") openConversation(linkedConversationId);
@@ -228,6 +237,22 @@ function AiMealsScreen() {
       `Date: ${e.date}, Meal: ${e.mealLabel}, Outcome: ${e.outcome}, Gut State: ${e.gutState}`
     );
 
+    const exercise = getTodayExercise(today);
+    const bowel = bowelLogs.find((b) => b.date === today);
+    const sleep = sleepLogs.find((l) => l.date === today);
+    const water = waterEntries.filter((w) => w.date === today).reduce((sum, w) => sum + w.amountMl, 0);
+    const exerciseMinutes = exercise
+      ? exercise.running + exercise.walking + exercise.strengthTraining + exercise.cardio + (exercise.customActivities ?? []).reduce((sum, a) => sum + a.minutes, 0)
+      : 0;
+    const todayActivity: AiMealAssistantInput["todayActivity"] = {
+      meals: meals.filter((m) => m.date === today).slice(-20).map((m) => `${m.time} ${m.foodDetails}`.slice(0, 300)),
+      recentSuggestions: recentIdeasRef.current,
+      ...(bowel ? { bowelMovement: BOWEL_WORDS[bowel.color], bowelCount: bowel.count } : {}),
+      ...(sleep ? { sleepHours: calcSleepHoursNum(sleep.bedtime, sleep.wakeTime) } : {}),
+      ...(exercise ? { exerciseMinutes: Math.round(exerciseMinutes) } : {}),
+      ...(water > 0 ? { waterMl: Math.round(water) } : {}),
+    };
+
     const recentRawSymptoms = symptomLogs.slice(-5);
     const redFlagSymptomsSet = new Set<AiMealAssistantInputRedFlagSymptomsItem>();
     recentRawSymptoms.forEach(s => {
@@ -267,6 +292,7 @@ function AiMealsScreen() {
       redFlagSymptoms,
       gutState: req.gutState,
       learningHistory,
+      todayActivity,
       ...(req.imageAttached && imageBase64 && imageMime ? { imageBase64, imageMimeType: imageMime } : {})
     };
 
@@ -287,6 +313,9 @@ function AiMealsScreen() {
           openConversation(data.conversationId);
         }
         setResult(data);
+        const ideas = [...recentIdeasRef.current, ...(data.suggestions ?? []).map((x) => x.title.slice(0, 100))].slice(-20);
+        recentIdeasRef.current = ideas;
+        AsyncStorage.setItem(RECENT_IDEAS_KEY, JSON.stringify(ideas)).catch(() => undefined);
         setPrompt("");
         setImageUri(null); setImageBase64(null); setImageMime(null);
         queryClient.invalidateQueries({ queryKey: CONVERSATIONS_ROOT });
@@ -312,6 +341,9 @@ function AiMealsScreen() {
       }
     });
   };
+
+  const todaysBowel = bowelLogs.find((b) => b.date === today);
+  const severeToday = todaysBowel?.color === "red";
 
   const handleGenerate = () => {
     if (mode === "scan" && !imageBase64) {
@@ -343,7 +375,7 @@ function AiMealsScreen() {
           mode,
           mealType,
           preferences: preferences.trim(),
-          gutState,
+          gutState: gutState === "unknown" && severeToday ? "flare" : gutState,
           imageAttached: hasImage,
         };
     // Resume the prepared request after consent, not this render's handler:
@@ -464,11 +496,12 @@ function AiMealsScreen() {
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Recent meal names</Text></View>
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Numeric symptom check-ins and urgent-symptom flags</Text></View>
               <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Gut state & prior outcome labels</Text></View>
+              <View style={styles.consentItem}><Feather name="check" size={16} color={colors.success} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Today's Diary summary: meals, bowel movement, sleep, exercise and water</Text></View>
             </View>
 
             <Text style={[styles.consentBoxTitle, { color: colors.text, marginTop: 16 }]}>Not uploaded automatically</Text>
             <View style={styles.consentList}>
-              <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Diary symptom notes</Text></View>
+              <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Diary notes and photos</Text></View>
               <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Local feedback notes</Text></View>
               <View style={styles.consentItem}><Feather name="lock" size={16} color={colors.purple} /><Text style={[styles.consentItemText, { color: colors.textSecondary }]}>Identity and credentials</Text></View>
             </View>
@@ -514,12 +547,12 @@ function AiMealsScreen() {
     ? "Nothing logged yet today. Log a meal or a reaction to build your summary."
     : `${plural(todaysMeals.length, "meal")} and ${plural(todaysReactions.length, "reaction")} logged.${symptomNames.length ? ` You noted ${symptomNames.join(", ").toLowerCase()}.` : ""}`;
 
-  const selectAsk = () => { setShortcut("ideas"); setMode("suggestions"); };
+  const selectAsk = () => { setShortcut(null); setMode("suggestions"); };
   const selectCheck = () => { setShortcut("check"); setMode("scan"); };
   const openReaction = () => { followRef.current = false; showReactionRef.current = !isReaction; setShortcut("reaction"); };
   const isReaction = shortcut === "reaction";
   const inChat = !!(isSignedIn && activeConversationId);
-  const startNew = () => { setShowContext(false); selectAsk(); setResult(null); newConversation(); };
+  const startNew = () => { selectAsk(); setResult(null); newConversation(); };
   const answerInThread = thread.messages.some((x) => x.id === result?.assistantMessageId);
   const sending = createAssistant.isPending ? pendingRetry : null;
   const renderResult = (answer: AiMealAssistantResult) => (
@@ -623,11 +656,20 @@ function AiMealsScreen() {
                 actions={[
                   { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
                   { key: "reaction", label: "Log reaction", icon: "activity", active: isReaction, onPress: openReaction },
-                  { key: "ideas", label: "Recipe ideas", icon: "coffee", active: false, onPress: () => { selectAsk(); if (!prompt.trim()) setPrompt("Suggest gentle recipe ideas for me"); } },
-                  { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { if (isReaction) selectAsk(); showOptionsRef.current = !showContext; followRef.current = false; setShowContext((v) => !v); } },
+                  { key: "ideas", label: "Recipe ideas", icon: "coffee", active: shortcut === "ideas", onPress: () => { selectAsk(); setShortcut("ideas"); if (!prompt.trim()) setPrompt("Suggest recipe ideas for today based on my food and bowel movement"); } },
+                  { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { setMode("suggestions"); showOptionsRef.current = !showContext; followRef.current = false; setShortcut(showContext ? null : "context"); } },
                 ]}
               />
             </Animated.View>
+                  {shortcut === "ideas" && (
+                    <Animated.View entering={FadeInDown.duration(240)} style={[styles.inlineNotice, { backgroundColor: severeToday ? colors.coral + "33" : colors.leafLight }]}>
+                      <Feather name={severeToday ? "alert-circle" : "coffee"} size={18} color={colors.text} />
+                      <Text testID="ideas-basis" style={[styles.inlineNoticeText, { color: colors.text }]}>
+                        {severeToday ? "Okay, based on your food intake and bowel movement, today's suggestions change to gentle flare-up options.\n" : "Ideas follow today's Diary.\n"}
+                        {`Food: ${plural(todaysMeals.length, "meal")} · Bowel: ${todaysBowel ? BOWEL_WORDS[todaysBowel.color] : "not logged"}. Sleep, exercise and water count too.`}
+                      </Text>
+                    </Animated.View>
+                  )}
                   {showContext && (
                   <Animated.View entering={FadeInDown.duration(240)} onLayout={(e) => jumpTo(showOptionsRef, e.nativeEvent.layout.y - 150)} style={[styles.contextPanel, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
                     <View style={styles.contextHeading}><Feather name="sliders" size={16} color={colors.teal} /><Text style={[styles.contextHeadingText, { color: colors.text }]}>Make it yours</Text></View>

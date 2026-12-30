@@ -262,6 +262,42 @@ components:
           items:
             type: string
             maxLength: 300
+        todayActivity:
+          type: object
+          description: Summary of today's Diary entries, used to tailor suggestions. No notes or photos.
+          properties:
+            meals:
+              type: array
+              maxItems: 20
+              items:
+                type: string
+                maxLength: 300
+            bowelMovement:
+              type: string
+              enum: [normal, moderate, severe]
+            bowelCount:
+              type: integer
+              minimum: 0
+              maximum: 99
+            sleepHours:
+              type: number
+              minimum: 0
+              maximum: 24
+            exerciseMinutes:
+              type: integer
+              minimum: 0
+            waterMl:
+              type: integer
+              minimum: 0
+            recentSuggestions:
+              type: array
+              maxItems: 20
+              items:
+                type: string
+                maxLength: 100
+          required:
+            - meals
+            - recentSuggestions
         imageBase64:
           type: string
           description: Base64-encoded image, capped at the length of an 8 MiB decoded payload.

@@ -210,6 +210,40 @@ export const AiMealAssistantInputGutState = {
   unknown: "unknown",
 } as const;
 
+export type AiMealAssistantInputTodayActivityBowelMovement =
+  (typeof AiMealAssistantInputTodayActivityBowelMovement)[keyof typeof AiMealAssistantInputTodayActivityBowelMovement];
+
+export const AiMealAssistantInputTodayActivityBowelMovement = {
+  normal: "normal",
+  moderate: "moderate",
+  severe: "severe",
+} as const;
+
+/**
+ * Summary of today's Diary entries, used to tailor suggestions. No notes or photos.
+ */
+export type AiMealAssistantInputTodayActivity = {
+  /** @maxItems 20 */
+  meals: string[];
+  bowelMovement?: AiMealAssistantInputTodayActivityBowelMovement;
+  /**
+   * @minimum 0
+   * @maximum 99
+   */
+  bowelCount?: number;
+  /**
+   * @minimum 0
+   * @maximum 24
+   */
+  sleepHours?: number;
+  /** @minimum 0 */
+  exerciseMinutes?: number;
+  /** @minimum 0 */
+  waterMl?: number;
+  /** @maxItems 20 */
+  recentSuggestions: string[];
+};
+
 export type AiMealAssistantInputImageMimeType =
   (typeof AiMealAssistantInputImageMimeType)[keyof typeof AiMealAssistantInputImageMimeType];
 
@@ -243,6 +277,8 @@ export interface AiMealAssistantInput {
   gutState: AiMealAssistantInputGutState;
   /** @maxItems 20 */
   learningHistory: string[];
+  /** Summary of today's Diary entries, used to tailor suggestions. No notes or photos. */
+  todayActivity?: AiMealAssistantInputTodayActivity;
   /**
    * Base64-encoded image, capped at the length of an 8 MiB decoded payload.
    * @maxLength 11184812

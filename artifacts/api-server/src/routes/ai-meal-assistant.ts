@@ -91,6 +91,13 @@ Return exactly one JSON object, with no markdown fences or additional keys:
   "learningPrompt": "what to record after trying this",
   "disclaimer": "brief educational disclaimer"
 }
+todayActivity, when supplied, is today's diary and must drive the suggestions:
+- Build on what was actually eaten today; complement it and do not repeat today's foods as ideas.
+- Never suggest a dish listed in recentSuggestions, so ideas change from day to day.
+- bowelMovement "severe" means treat today as a possible flare-up, whatever gutState says: only gentle, low-residue, easy-to-digest options, avoid logged trigger foods, and mention contacting their clinician if it continues. "moderate" means lean gentle. "normal" allows more variety.
+- Take short sleep, heavy exercise and low water intake into account.
+- Start "overview" with "Based on your food intake and bowel movement" and say what changed. If one of those was not logged, say so and do not invent it.
+
 For suggestions mode, return 3 to 5 suggestions. For scan mode, return 0 to 3 suggestions. Keep strings concise and actionable.`;
 
 function stripJsonFences(value: string): string {
@@ -274,6 +281,7 @@ router.post("/ai/meal-assistant", requireGuideUser, async (req, res): Promise<vo
     recentMeals: body.recentMeals,
     recentSymptoms: body.recentSymptoms,
     learningHistory: body.learningHistory,
+    todayActivity: body.todayActivity,
   });
   const userParts: Array<
     { text: string } | { inlineData: { mimeType: string; data: string } }

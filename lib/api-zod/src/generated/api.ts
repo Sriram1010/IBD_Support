@@ -45,6 +45,24 @@ export const createAiMealAssistantBodyLearningHistoryItemMax = 300;
 
 export const createAiMealAssistantBodyLearningHistoryMax = 20;
 
+export const createAiMealAssistantBodyTodayActivityMealsItemMax = 300;
+
+export const createAiMealAssistantBodyTodayActivityMealsMax = 20;
+
+export const createAiMealAssistantBodyTodayActivityBowelCountMin = 0;
+export const createAiMealAssistantBodyTodayActivityBowelCountMax = 99;
+
+export const createAiMealAssistantBodyTodayActivitySleepHoursMin = 0;
+export const createAiMealAssistantBodyTodayActivitySleepHoursMax = 24;
+
+export const createAiMealAssistantBodyTodayActivityExerciseMinutesMin = 0;
+
+export const createAiMealAssistantBodyTodayActivityWaterMlMin = 0;
+
+export const createAiMealAssistantBodyTodayActivityRecentSuggestionsItemMax = 100;
+
+export const createAiMealAssistantBodyTodayActivityRecentSuggestionsMax = 20;
+
 export const createAiMealAssistantBodyImageBase64Max = 11184812;
 
 export const CreateAiMealAssistantBody = zod.object({
@@ -88,6 +106,46 @@ export const CreateAiMealAssistantBody = zod.object({
   learningHistory: zod
     .array(zod.string().max(createAiMealAssistantBodyLearningHistoryItemMax))
     .max(createAiMealAssistantBodyLearningHistoryMax),
+  todayActivity: zod
+    .object({
+      meals: zod
+        .array(
+          zod.string().max(createAiMealAssistantBodyTodayActivityMealsItemMax),
+        )
+        .max(createAiMealAssistantBodyTodayActivityMealsMax),
+      bowelMovement: zod.enum(["normal", "moderate", "severe"]).optional(),
+      bowelCount: zod
+        .number()
+        .min(createAiMealAssistantBodyTodayActivityBowelCountMin)
+        .max(createAiMealAssistantBodyTodayActivityBowelCountMax)
+        .optional(),
+      sleepHours: zod
+        .number()
+        .min(createAiMealAssistantBodyTodayActivitySleepHoursMin)
+        .max(createAiMealAssistantBodyTodayActivitySleepHoursMax)
+        .optional(),
+      exerciseMinutes: zod
+        .number()
+        .min(createAiMealAssistantBodyTodayActivityExerciseMinutesMin)
+        .optional(),
+      waterMl: zod
+        .number()
+        .min(createAiMealAssistantBodyTodayActivityWaterMlMin)
+        .optional(),
+      recentSuggestions: zod
+        .array(
+          zod
+            .string()
+            .max(
+              createAiMealAssistantBodyTodayActivityRecentSuggestionsItemMax,
+            ),
+        )
+        .max(createAiMealAssistantBodyTodayActivityRecentSuggestionsMax),
+    })
+    .optional()
+    .describe(
+      "Summary of today's Diary entries, used to tailor suggestions. No notes or photos.",
+    ),
   imageBase64: zod
     .string()
     .max(createAiMealAssistantBodyImageBase64Max)

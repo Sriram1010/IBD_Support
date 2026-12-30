@@ -18,6 +18,8 @@ export * from "./aiMealAssistantInputImageMimeType";
 export * from "./aiMealAssistantInputMealType";
 export * from "./aiMealAssistantInputMode";
 export * from "./aiMealAssistantInputRedFlagSymptomsItem";
+export * from "./aiMealAssistantInputTodayActivity";
+export * from "./aiMealAssistantInputTodayActivityBowelMovement";
 export * from "./aiMealAssistantResult";
 export * from "./aiMealAssistantResultConfidence";
 export * from "./aiMealAssistantResultGuidanceAction";

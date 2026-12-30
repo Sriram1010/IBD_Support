@@ -647,9 +647,11 @@ export default function CalendarScreen() {
                             <View key={w.id} style={[styles.dailyRow, { backgroundColor: editingWaterId === w.id ? "#1B8A7B22" : colors.sectionBg, marginBottom: 6, borderWidth: editingWaterId === w.id ? 1 : 0, borderColor: colors.teal }]}>
                               <Feather name="droplet" size={14} color={colors.teal} />
                               <Text style={[styles.dailyLabel, { color: colors.text, marginLeft: 8, flex: 1 }]}>{w.amountMl} ml{w.time ? `  ·  ${w.time}` : ""}</Text>
-                              <TouchableOpacity onPress={() => startEditWater(w.id, w.amountMl)} style={{ padding: 6 }}>
+                              {selectedDate === todayStr && (
+                                <TouchableOpacity onPress={() => startEditWater(w.id, w.amountMl)} style={{ padding: 6 }}>
                                 <Feather name="edit-2" size={14} color={colors.tint} />
                               </TouchableOpacity>
+                              )}
                               <TouchableOpacity onPress={() => { if (editingWaterId === w.id) setEditingWaterId(null); deleteWaterEntry(w.id); }} style={{ padding: 6 }}>
                                 <Feather name="trash-2" size={14} color="#EF4444" />
                               </TouchableOpacity>

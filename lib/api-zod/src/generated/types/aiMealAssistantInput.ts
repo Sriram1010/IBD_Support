@@ -10,6 +10,7 @@ import type { AiMealAssistantInputImageMimeType } from "./aiMealAssistantInputIm
 import type { AiMealAssistantInputMealType } from "./aiMealAssistantInputMealType";
 import type { AiMealAssistantInputMode } from "./aiMealAssistantInputMode";
 import type { AiMealAssistantInputRedFlagSymptomsItem } from "./aiMealAssistantInputRedFlagSymptomsItem";
+import type { AiMealAssistantInputTodayActivity } from "./aiMealAssistantInputTodayActivity";
 
 export interface AiMealAssistantInput {
   clientRequestId: string;
@@ -35,6 +36,8 @@ export interface AiMealAssistantInput {
   gutState: AiMealAssistantInputGutState;
   /** @maxItems 20 */
   learningHistory: string[];
+  /** Summary of today's Diary entries, used to tailor suggestions. No notes or photos. */
+  todayActivity?: AiMealAssistantInputTodayActivity;
   /**
    * Base64-encoded image, capped at the length of an 8 MiB decoded payload.
    * @maxLength 11184812

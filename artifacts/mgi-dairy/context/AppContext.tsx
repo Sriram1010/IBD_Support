@@ -233,7 +233,8 @@ const STORAGE_KEYS = {
   FIBER_GOAL: "mgi_fiber_goal",
   PROFILE: "mgi_user_profile",
   AI_LEARNING: "mgi_ai_learning",
-  AI_CONSENT: "mgi_ai_consent",
+  // v2: the Guide now also receives today's Diary summary, so consent is asked again.
+  AI_CONSENT: "mgi_ai_consent_v2",
 };
 
 const DEFAULT_PROFILE: UserProfile = {
