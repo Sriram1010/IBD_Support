@@ -37,6 +37,7 @@ export default function TabLayout() {
       <Tabs.Screen name="more" options={{ title: "More", tabBarButtonTestID: "tab-more", tabBarIcon: ({ focused }) => <Feather name="grid" size={19} color={focused ? "#FFFFFF" : "#96958C"} /> }} />
       <Tabs.Screen name="guide" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="menu" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
+      <Tabs.Screen name="grocery" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
       <Tabs.Screen name="triggers" options={{ tabBarButton: () => null, tabBarItemStyle: { display: "none" } }} />
     </Tabs>
   );

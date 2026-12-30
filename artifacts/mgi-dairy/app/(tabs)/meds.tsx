@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity,
   TextInput, Alert, Platform, useColorScheme,
-  TouchableWithoutFeedback, Keyboard,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
@@ -13,6 +12,7 @@ import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 import Colors from "@/constants/colors";
 import { FloatingCard } from "@/components/FloatingCard";
 import { useApp } from "@/context/AppContext";
+import { cancelMedReminders, scheduleMedReminders, ReminderType } from "@/lib/medReminders";
 import { SimpleTimeInput, parse24h } from "@/components/WheelPicker";
 
 const DAYS = [
@@ -45,11 +45,13 @@ export default function MedsScreen() {
   const [notes, setNotes] = useState("");
   const [reminderTime, setReminderTime] = useState("08:00");
   const [reminderDays, setReminderDays] = useState<string[]>(ALL_DAYS);
+  const [reminderType, setReminderType] = useState<ReminderType>("notification");
 
   const sorted = [...medications].sort((a, b) => a.name.localeCompare(b.name));
 
   const openAdd = () => {
     setEditId(null); setName(""); setNotes(""); setReminderTime("08:00"); setReminderDays(ALL_DAYS);
+    setReminderType("notification");
     setShowSheet(true);
   };
 
@@ -57,6 +59,7 @@ export default function MedsScreen() {
     setEditId(m.id); setName(m.name); setNotes(m.notes);
     setReminderTime(m.reminderTime || "08:00");
     setReminderDays(m.reminderDays ?? ALL_DAYS);
+    setReminderType(m.reminderType ?? "notification");
     setShowSheet(true);
   };
 
@@ -68,22 +71,26 @@ export default function MedsScreen() {
 
   const handleSave = async () => {
     if (!name.trim()) { Alert.alert("Required", "Please enter the medication name."); return; }
-    const payload: any = { name: name.trim(), notes: notes.trim(), reminderTime, reminderDays };
-    if (editId) {
-      await updateMedication(editId, payload);
-    } else {
-      await addMedication({ ...payload, createdAt: new Date().toISOString() });
-    }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert("Saved", `Reminder set for ${fmt12(reminderTime)}.\n\nEnable notifications in device settings to receive alerts.`);
+    const payload = { name: name.trim(), notes: notes.trim(), reminderTime, reminderDays, reminderType };
+    let id = editId;
+    if (id) await updateMedication(id, payload);
+    else id = await addMedication({ ...payload, createdAt: new Date().toISOString() });
     setShowSheet(false);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try {
+      const result = await scheduleMedReminders({ id, ...payload });
+      if (result === "scheduled") Alert.alert("Saved", `${reminderType === "alarm" ? "Alarm" : "Notification"} set for ${fmt12(reminderTime)}.`);
+      else if (result === "denied") Alert.alert("Saved without a reminder", "Allow notifications for this app in your phone's settings, then save this medication again.");
+    } catch {
+      Alert.alert("Saved without a reminder", "Your phone could not set the reminder. Please try saving again.");
+    }
   };
 
   const handleDelete = (id: string, medName: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Alert.alert("Delete medication?", medName, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteMedication(id) },
+      { text: "Delete", style: "destructive", onPress: () => { deleteMedication(id); cancelMedReminders(id).catch(() => Alert.alert("Reminder still set", "Turn off this app's notifications in phone settings to stop it.")); } },
     ]);
   };
 
@@ -92,7 +99,6 @@ export default function MedsScreen() {
   const bottomPad = insets.bottom + tabBarHeight + 16;
 
   return (
-    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: topPad + 10 }]}>
           <View>
@@ -152,7 +158,7 @@ export default function MedsScreen() {
                   <View style={styles.medRight}>
                     {med.reminderTime ? (
                       <View style={[styles.reminderChip, { backgroundColor: colors.sectionBg }]}>
-                        <Feather name="bell" size={11} color={colors.goldText} />
+                        <Feather name={med.reminderType === "alarm" ? "clock" : med.reminderType === "notification" ? "bell" : "bell-off"} size={11} color={colors.goldText} />
                         <Text style={[styles.reminderTime, { color: colors.goldText }]}>{fmt12(med.reminderTime)}</Text>
                       </View>
                     ) : null}
@@ -210,9 +216,26 @@ export default function MedsScreen() {
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 14 }]}>Daily Reminder Time</Text>
                   <SimpleTimeInput value={reminderTime} onChange={setReminderTime} colors={colors} />
 
-                  <View style={[styles.alarmNote, { backgroundColor: colors.sectionBg, marginTop: 12 }]}>
+                  <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 14 }]}>Remind me with</Text>
+                  {([
+                    ["notification", "Notification", "One alert on your phone"],
+                    ["alarm", "Alarm", "Rings 3 times, one minute apart"],
+                  ] as const).map(([value, label, hint]) => (
+                    <TouchableOpacity key={value} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: reminderType === value }}
+                      style={[styles.checkRow, { backgroundColor: colors.sectionBg }]}
+                      onPress={() => setReminderType(reminderType === value ? "none" : value)}>
+                      <Feather name={reminderType === value ? "check-square" : "square"} size={20} color={colors.text} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.checkLabel, { color: colors.text }]}>{label}</Text>
+                        <Text style={[styles.alarmNoteText, { color: colors.textSecondary }]}>{hint}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                  <View style={[styles.alarmNote, { backgroundColor: colors.sectionBg }]}>
                     <Feather name="info" size={14} color={colors.goldText} />
-                    <Text style={[styles.alarmNoteText, { color: colors.textSecondary }]}>Enable notifications in device settings to receive daily reminders.</Text>
+                    <Text style={[styles.alarmNoteText, { color: colors.textSecondary, flex: 1 }]}>
+                      {Platform.OS === "web" ? "Reminders only work in the app on your phone." : "Silent mode or Focus can mute these. They are not your phone's Clock alarm."}
+                    </Text>
                   </View>
 
                   <View style={styles.modalButtons}>
@@ -225,7 +248,6 @@ export default function MedsScreen() {
                   </View>
         </FloatingCard>
       </View>
-    </TouchableWithoutFeedback>
   );
 }
 
@@ -263,7 +285,7 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.5, marginBottom: 8 },
   input: { height: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 15 },
   notesInputRow: { flexDirection: "row", alignItems: "flex-start", borderRadius: 10, padding: 12, minHeight: 90 },
-  notesInput: { flex: 1, fontSize: 14, lineHeight: 22, textAlignVertical: "top" },
+  notesInput: { flex: 1, alignSelf: "stretch", minHeight: 66, fontSize: 14, lineHeight: 22, textAlignVertical: "top" },
   micBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   weekdayRow: { flexDirection: "row", gap: 6, marginBottom: 8 },
   weekdayBtn: { flex: 1, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
@@ -272,6 +294,8 @@ const styles = StyleSheet.create({
   shortcutChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   shortcutText: { fontSize: 12, fontWeight: "600" as const },
   timePickerBox: { paddingVertical: 8, paddingHorizontal: 4 },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: 14, marginBottom: 8 },
+  checkLabel: { fontSize: 14, fontWeight: "600" },
   alarmNote: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 10 },
   alarmNoteText: { flex: 1, fontSize: 12, lineHeight: 18 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },

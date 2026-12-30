@@ -8,9 +8,10 @@ import { useTint } from "@/components/FloatingCard";
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 
 const destinations = [
-  { title: "Weekly Menu", subtitle: "Plan your meals for the week", icon: "list" as const, tint: "peach" as const, route: "/menu" as const },
-  { title: "Food notes", subtitle: "Track foods that feel safe or worth watching", icon: "feather" as const, tint: "yellow" as const, route: "/triggers" as const },
-  { title: "Your profile", subtitle: "Settings and your personal details", icon: "user" as const, tint: "lilac" as const, route: "/profile" as const },
+  { title: "Weekly Menu", subtitle: "Plan your meals", icon: "list" as const, tint: "peach" as const, route: "/menu" as const },
+  { title: "Food notes", subtitle: "Safe and trigger foods", icon: "feather" as const, tint: "yellow" as const, route: "/triggers" as const },
+  { title: "Grocery List", subtitle: "Items for the day or week", icon: "shopping-bag" as const, tint: "sage" as const, route: "/grocery" as const },
+  { title: "Your profile", subtitle: "Settings and details", icon: "user" as const, tint: "lilac" as const, route: "/profile" as const },
 ];
 
 export default function MoreScreen() {
@@ -28,10 +29,7 @@ export default function MoreScreen() {
         }]}
       >
         <View style={styles.heading}>
-          <View>
-            <Text style={[styles.eyebrow, { color: colors.leaf }]}>HAPPY COLON / YOUR SPACE</Text>
-            <Text style={[styles.title, { color: colors.text }]}>More</Text>
-          </View>
+          <Text style={[styles.title, { color: colors.text }]}>More</Text>
           <ProfileSettingsButton color={colors.text} />
         </View>
         <Text style={[styles.intro, { color: colors.textSecondary }]}>
@@ -65,13 +63,12 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { paddingHorizontal: 22 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  eyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.5, marginBottom: 22 },
   title: { fontSize: 36, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -1.4 },
   intro: { fontSize: 14, lineHeight: 22, marginTop: 8, marginBottom: 30 },
-  list: { gap: 14 },
-  card: { borderRadius: 30, padding: 18, shadowColor: "#000", shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
-  cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 },
+  list: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  card: { width: "47%", flexGrow: 1, minHeight: 170, borderRadius: 30, padding: 18, shadowColor: "#000", shadowOpacity: 0.14, shadowRadius: 14, shadowOffset: { width: 0, height: 8 }, elevation: 5 },
+  cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "auto", paddingBottom: 14 },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  rowTitle: { fontSize: 22, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5 },
+  rowTitle: { fontSize: 19, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5 },
   subtitle: { fontSize: 13, lineHeight: 18, marginTop: 3 },
 });

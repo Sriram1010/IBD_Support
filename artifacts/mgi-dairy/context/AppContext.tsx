@@ -91,6 +91,7 @@ export interface Medication {
   notes: string;
   reminderTime: string;
   reminderDays: string[];
+  reminderType?: "notification" | "alarm" | "none";
   createdAt: string;
 }
 
@@ -174,7 +175,7 @@ interface AppContextType {
   addFoodTrigger: (t: Omit<FoodTrigger, "id">) => Promise<void>;
   updateFoodTrigger: (id: string, t: Partial<FoodTrigger>) => Promise<void>;
   deleteFoodTrigger: (id: string) => Promise<void>;
-  addMedication: (m: Omit<Medication, "id">) => Promise<void>;
+  addMedication: (m: Omit<Medication, "id">) => Promise<string>;
   updateMedication: (id: string, m: Partial<Medication>) => Promise<void>;
   deleteMedication: (id: string) => Promise<void>;
   addTrigger: (trigger: Omit<TriggerEntry, "id">) => Promise<void>;
@@ -455,6 +456,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const addMedication = useCallback(async (m: Omit<Medication, "id">) => {
     const n: Medication = { ...m, id: generateId() };
     setMedications((p) => { const u = [...p, n]; saveData(STORAGE_KEYS.MEDICATIONS, u); return u; });
+    return n.id;
   }, []);
 
   const updateMedication = useCallback(async (id: string, m: Partial<Medication>) => {

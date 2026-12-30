@@ -496,7 +496,6 @@ export default function DiaryScreen() {
         <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: topPad + 12, borderBottomColor: colors.border }]}>
           <View style={styles.headerTopRow}>
             <View>
-              <Text style={[styles.brandLabel, { color: colors.leaf }]}>HAPPY COLON  /  YOUR SPACE</Text>
               <Text style={[styles.headerTitle, { color: colors.headerText }]}>Diary</Text>
             </View>
             <ProfileSettingsButton color={colors.headerText} />
@@ -1160,7 +1159,6 @@ const styles = StyleSheet.create({
   segment: { paddingHorizontal: 18, paddingVertical: 7, borderRadius: 999 },
   header: { paddingHorizontal: 22, paddingBottom: 13, borderBottomWidth: 1 },
   headerTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  brandLabel: { fontSize: 10, fontWeight: "700", letterSpacing: 1.7, marginBottom: 5 },
   headerTitle: { fontSize: 25, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerDate: { fontSize: 12, marginTop: 4 },
   smallHeading: { fontSize: 10, fontWeight: "700", letterSpacing: 1.45 },

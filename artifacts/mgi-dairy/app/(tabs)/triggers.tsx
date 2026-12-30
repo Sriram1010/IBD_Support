@@ -2,7 +2,6 @@ import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity,
   TextInput, Alert, Platform, useColorScheme,
-  TouchableWithoutFeedback, Keyboard,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Feather } from "@expo/vector-icons";
@@ -279,7 +278,6 @@ function FoodScreen() {
   const bottomPad = insets.bottom + tabBarHeight + 16;
 
   return (
-    <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <View style={[styles.header, { backgroundColor: colors.headerBg, paddingTop: topPad + 10 }]}>
           <View>
@@ -532,7 +530,6 @@ function FoodScreen() {
                   </View>
         </FloatingCard>
       </View>
-    </TouchableWithoutFeedback>
   );
 }
 
@@ -587,7 +584,7 @@ const styles = StyleSheet.create({
   input: { height: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 15 },
   cardHelperText: { fontSize: 12, lineHeight: 18, marginTop: 10 },
   notesInputRow: { flexDirection: "row", alignItems: "flex-start", borderRadius: 10, padding: 12, minHeight: 90 },
-  notesInput: { flex: 1, fontSize: 14, lineHeight: 22, textAlignVertical: "top" },
+  notesInput: { flex: 1, alignSelf: "stretch", minHeight: 66, fontSize: 14, lineHeight: 22, textAlignVertical: "top" },
   micBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", marginLeft: 8 },
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },
   cancelBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
