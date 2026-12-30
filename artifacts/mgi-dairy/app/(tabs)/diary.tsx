@@ -9,6 +9,7 @@ import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
+import { BowelTrafficLight } from "@/components/BowelTrafficLight";
 import { useApp, MealEntry, CustomActivity, BowelLog } from "@/context/AppContext";
 import {
   useDateString, formatTimeFromDate, formatDisplayDate,
@@ -634,7 +635,7 @@ export default function DiaryScreen() {
             <Segmented options={[["ml", "ml"], ["gal", "gal"]]} value={waterUnit} onChange={setWaterUnit} colors={colors} />
             <Hero value={waterAmountDisplay} caption={`${Math.round(waterPct)}% of daily goal`} colors={colors} />
             <GoalProgressBar pct={waterPct} />
-            <GoalRow label={`Goal: ${goalDisplayStr}`} colors={colors}
+            <GoalRow value={goalDisplayStr} colors={colors}
               onPress={() => { setGoalInput(mlToGallons(waterGoalMl)); setGoalUnit("gal"); setShowGoalModal(true); }} />
             <PrimaryButton label="Add water" colors={colors} onPress={() => setShowWaterModal(true)} />
           </View>}
@@ -650,7 +651,7 @@ export default function DiaryScreen() {
                 <SleepStat label="Total" value={totalHoursStr} colors={colors} highlight />
               </View>
             </> : <Hero value="—" caption="No sleep logged today" colors={colors} />}
-            <GoalRow label={`Goal: ${sleepGoalHours}h`} colors={colors}
+            <GoalRow value={`${sleepGoalHours} h`} colors={colors}
               onPress={() => { setSleepGoalInput(String(sleepGoalHours)); setShowSleepGoalModal(true); }} />
             <PrimaryButton label={todaySleep ? "Edit sleep" : "Log sleep"} colors={colors} onPress={() => openSleep()} />
           </View>}
@@ -659,7 +660,7 @@ export default function DiaryScreen() {
           {activeEntry === "weight" && <View>
             <Segmented options={[["kg", "kg"], ["lbs", "lbs"]]} value={weightUnit} onChange={setWeightUnit} colors={colors} />
             <Hero value={weightDisplayStr} caption={todayWeight ? todayWeight.notes || "Logged today" : "No weight logged today"} colors={colors} />
-            <GoalRow label={`Goal: ${weightGoalDisplay}`} colors={colors}
+            <GoalRow value={weightGoalDisplay} colors={colors}
               onPress={() => { setWeightGoalInput(weightUnit === "kg" ? String(weightGoalKg) : kgToLbs(weightGoalKg)); setWeightGoalUnit(weightUnit); setShowWeightGoalModal(true); }} />
             <PrimaryButton label={todayWeight ? "Edit weight" : "Log weight"} colors={colors} onPress={() => openWeight()} />
           </View>}
@@ -679,7 +680,7 @@ export default function DiaryScreen() {
                 ))}
               </View>
             )}
-            <GoalRow label={`Goal: ${exerciseGoalMinutes} min`} colors={colors}
+            <GoalRow value={`${exerciseGoalMinutes} min`} colors={colors}
               onPress={() => { setExerciseGoalInput(String(exerciseGoalMinutes)); setShowExerciseGoalModal(true); }} />
             <PrimaryButton label={totalExerciseMin > 0 ? "Edit exercise" : "Log exercise"} colors={colors} onPress={() => openExercise()} />
           </View>}
@@ -687,21 +688,7 @@ export default function DiaryScreen() {
           {/* BOWEL */}
           {activeEntry === "bowel" && <View>
             <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Bowel movement color</Text>
-            <View style={styles.bowelOptions}>
-              {([
-                ["green", "Normal", colors.success],
-                ["yellow", "Moderate", colors.warning],
-                ["red", "Severe", colors.destructive],
-              ] as const).map(([value, label, tint]) => (
-                <TouchableOpacity key={value} accessibilityRole="radio" accessibilityState={{ checked: bowelColor === value }}
-                  style={[styles.bowelOption, { backgroundColor: colors.sectionBg, borderColor: bowelColor === value ? tint : colors.border }]}
-                  onPress={() => setBowelColor(value)}>
-                  <View style={[styles.bowelDot, { backgroundColor: tint }]} />
-                  <Text style={[styles.bowelOptionText, { color: colors.text }]}>{label}</Text>
-                  {bowelColor === value && <Feather name="check" size={15} color={tint} />}
-                </TouchableOpacity>
-              ))}
-            </View>
+            <BowelTrafficLight value={bowelColor} onChange={setBowelColor} />
             <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 20 }]}>BM count</Text>
             <View style={[styles.bowelCountRow, { backgroundColor: colors.sectionBg }]}>
               <TouchableOpacity accessibilityLabel="Decrease count" onPress={() => setBowelCount((v) => String(Math.max(0, (parseInt(v, 10) || 0) - 1)))} style={styles.bowelCountButton}>
@@ -853,7 +840,7 @@ export default function DiaryScreen() {
         {/* WATER GOAL MODAL */}
         {showGoalModal && <>
           <View style={styles.goalInputRow}>
-            <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1 }]} value={goalInput} onChangeText={setGoalInput} keyboardType="decimal-pad" />
+            <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, flex: 1 }]} value={goalInput} onChangeText={setGoalInput} keyboardType="decimal-pad" />
             <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginLeft: 10 }]}>
               <TouchableOpacity style={[styles.toggleBtn, goalUnit === "gal" && { backgroundColor: colors.purple }]} onPress={() => { setGoalUnit("gal"); const v = parseFloat(goalInput); if (!isNaN(v) && goalUnit === "ml") setGoalInput(mlToGallons(v)); }}>
                 <Text style={[styles.toggleBtnText, { color: goalUnit === "gal" ? "#fff" : colors.textSecondary }]}>gal</Text>
@@ -942,11 +929,11 @@ export default function DiaryScreen() {
                             <Feather name="plus-circle" size={18} color={colors.goldText} />
                           </View>
                           <Text style={[styles.activityLabel, { color: colors.text }]}>{a.name}</Text>
-                          <View style={[styles.activityInput, { backgroundColor: colors.inputBg, alignItems: "center", justifyContent: "center" }]}>
-                            <Text style={[styles.activityUnit, { color: colors.text, fontSize: 20, fontWeight: "600", width: "auto" }]}>{a.minutes}</Text>
-                          </View>
+                          <TextInput accessibilityLabel={`${a.name} minutes`} value={a.minutes ? String(a.minutes) : ""} placeholder="0" placeholderTextColor={colors.placeholder} keyboardType="number-pad" maxLength={4}
+                            onChangeText={(v) => { const minutes = parseInt(v.replace(/[^0-9]/g, ""), 10) || 0; setCustomActivities((prev) => prev.map((item, j) => (j === i ? { ...item, minutes } : item))); }}
+                            style={[styles.activityInput, { backgroundColor: colors.inputBg, color: colors.text }]} />
                           <Text style={[styles.activityUnit, { color: colors.textSecondary }]}>min</Text>
-                          <TouchableOpacity onPress={() => setCustomActivities((prev) => prev.filter((_, j) => j !== i))}>
+                          <TouchableOpacity accessibilityLabel={`Remove ${a.name}`} style={styles.activityRemove} hitSlop={12} onPress={() => setCustomActivities((prev) => prev.filter((_, j) => j !== i))}>
                             <Feather name="x" size={16} color="#EF4444" />
                           </TouchableOpacity>
                         </View>
@@ -996,10 +983,7 @@ export default function DiaryScreen() {
         {showWeightSheet && <>
           <View style={styles.goalInputRow}>
             <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, flex: 1 }]} value={weightInput} onChangeText={setWeightInput} keyboardType="decimal-pad" placeholder={weightUnit === "kg" ? "e.g. 72.5" : "e.g. 159.8"} placeholderTextColor={colors.placeholder} />
-            <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginLeft: 10 }]}>
-              <TouchableOpacity style={[styles.toggleBtn, weightUnit === "kg" && { backgroundColor: colors.purple }]} onPress={() => setWeightUnit("kg")}><Text style={[styles.toggleBtnText, { color: weightUnit === "kg" ? "#fff" : colors.textSecondary }]}>kg</Text></TouchableOpacity>
-              <TouchableOpacity style={[styles.toggleBtn, weightUnit === "lbs" && { backgroundColor: colors.purple }]} onPress={() => setWeightUnit("lbs")}><Text style={[styles.toggleBtnText, { color: weightUnit === "lbs" ? "#fff" : colors.textSecondary }]}>lbs</Text></TouchableOpacity>
-            </View>
+            <Segmented options={[["kg", "kg"], ["lbs", "lbs"]]} value={weightUnit} onChange={setWeightUnit} colors={colors} />
           </View>
           <View style={[styles.presetsRow, { flexWrap: "wrap", marginBottom: 12 }]}>
             {WEIGHT_KG_PRESETS.map((kg) => (
@@ -1019,10 +1003,7 @@ export default function DiaryScreen() {
         {showWeightGoalModal && <>
           <View style={styles.goalInputRow}>
             <TextInput style={[styles.goalInput, { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border, borderWidth: 1, flex: 1 }]} value={weightGoalInput} onChangeText={setWeightGoalInput} keyboardType="decimal-pad" placeholder={weightGoalUnit === "kg" ? "e.g. 70" : "e.g. 154"} placeholderTextColor={colors.placeholder} />
-            <View style={[styles.toggleGroup, { borderColor: colors.border, borderWidth: 1, marginLeft: 10 }]}>
-              <TouchableOpacity style={[styles.toggleBtn, weightGoalUnit === "kg" && { backgroundColor: colors.purple }]} onPress={() => setWeightGoalUnit("kg")}><Text style={[styles.toggleBtnText, { color: weightGoalUnit === "kg" ? "#fff" : colors.textSecondary }]}>kg</Text></TouchableOpacity>
-              <TouchableOpacity style={[styles.toggleBtn, weightGoalUnit === "lbs" && { backgroundColor: colors.purple }]} onPress={() => setWeightGoalUnit("lbs")}><Text style={[styles.toggleBtnText, { color: weightGoalUnit === "lbs" ? "#fff" : colors.textSecondary }]}>lbs</Text></TouchableOpacity>
-            </View>
+            <Segmented options={[["kg", "kg"], ["lbs", "lbs"]]} value={weightGoalUnit} onChange={setWeightGoalUnit} colors={colors} />
           </View>
           <View style={styles.modalButtons}>
             <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowWeightGoalModal(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
@@ -1068,12 +1049,17 @@ function Hero({ value, caption, colors }: { value: string; caption: string; colo
   );
 }
 
-function GoalRow({ label, onPress, colors }: { label: string; onPress: () => void; colors: any }) {
+function GoalRow({ value, onPress, colors }: { value: string; onPress: () => void; colors: any }) {
   return (
-    <TouchableOpacity accessibilityRole="button" style={[styles.goalRow, { backgroundColor: colors.card }]} onPress={onPress}>
-      <Feather name="target" size={16} color={colors.textSecondary} />
-      <Text style={[styles.goalRowText, { color: colors.text }]}>{label}</Text>
-      <Feather name="chevron-right" size={16} color={colors.textSecondary} />
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Goal ${value}, change`} style={[styles.goalRow, { backgroundColor: colors.card }]} onPress={onPress}>
+      <View style={[styles.goalIcon, { backgroundColor: colors.background }]}>
+        <Feather name="target" size={22} color={colors.text} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.goalLabel, { color: colors.textSecondary }]}>Goal</Text>
+        <Text style={[styles.goalValue, { color: colors.text }]}>{value}</Text>
+      </View>
+      <Feather name="chevron-right" size={20} color={colors.textSecondary} />
     </TouchableOpacity>
   );
 }
@@ -1141,6 +1127,7 @@ function ActivityInput({ icon, label, value, onChange, colors }: { icon: string;
       <Text style={[styles.activityLabel, { color: colors.text }]}>{label}</Text>
       <TextInput value={value} onChangeText={onChange} keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.placeholder} style={[styles.activityInput, { backgroundColor: colors.inputBg, color: colors.text }]} />
       <Text style={[styles.activityUnit, { color: colors.textSecondary }]}>min</Text>
+      <View style={styles.activityRemove} />
     </View>
   );
 }
@@ -1153,8 +1140,10 @@ const styles = StyleSheet.create({
   hero: { alignItems: "center", paddingVertical: 14 },
   heroValue: { fontSize: 46, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -1.5 },
   heroCaption: { fontSize: 13, marginTop: 2, textAlign: "center" },
-  goalRow: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 20, marginTop: 10 },
-  goalRowText: { flex: 1, fontSize: 14, fontWeight: "600" as const },
+  goalRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 24, marginTop: 10 },
+  goalIcon: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  goalLabel: { fontSize: 12, fontWeight: "600" as const },
+  goalValue: { fontSize: 24, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5 },
   segmented: { flexDirection: "row", alignSelf: "center", borderRadius: 999, padding: 4 },
   segment: { paddingHorizontal: 18, paddingVertical: 7, borderRadius: 999 },
   header: { paddingHorizontal: 22, paddingBottom: 13, borderBottomWidth: 1 },
@@ -1170,9 +1159,6 @@ const styles = StyleSheet.create({
   entryTileIcon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   entryTileTitle: { fontSize: 13, fontWeight: "600" as const },
   entryTileValue: { fontSize: 22, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.5, marginTop: 2 },
-  bowelOptions: { gap: 8, marginTop: 6 },
-  bowelOption: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 12, minHeight: 46 },
-  bowelDot: { width: 14, height: 14, borderRadius: 7 },
   bowelOptionText: { fontSize: 14, fontWeight: "500", flex: 1 },
   bowelCountRow: { flexDirection: "row", alignItems: "center", borderRadius: 12, padding: 8, gap: 8 },
   bowelCountButton: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
@@ -1237,6 +1223,7 @@ const styles = StyleSheet.create({
   activityIconBox: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   activityLabel: { flex: 1, fontSize: 14, fontWeight: "500" as const },
   activityInput: { width: 90, height: 48, borderRadius: 10, textAlign: "center", fontSize: 20, fontWeight: "600" as const },
+  activityRemove: { width: 16, alignItems: "center" },
   activityUnit: { fontSize: 13, width: 30 },
   customActivitySection: { padding: 12, marginTop: 8, marginBottom: 8 },
   customActivityRow: { flexDirection: "row", gap: 8, alignItems: "center" },
@@ -1263,8 +1250,8 @@ const styles = StyleSheet.create({
   manualRow: { flexDirection: "row", gap: 10, marginTop: 10 },
   manualInput: { flex: 1, height: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 15 },
   manualAddBtn: { width: 48, height: 48, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  goalInputRow: { flexDirection: "row", alignItems: "center", marginBottom: 16 },
-  goalInput: { height: 52, borderRadius: 10, paddingHorizontal: 14, fontSize: 22, fontWeight: "600" as const },
+  goalInputRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 16 },
+  goalInput: { minWidth: 0, height: 52, borderRadius: 16, paddingHorizontal: 14, fontSize: 22, fontWeight: "600" as const },
   presetsRow: { flexDirection: "row", gap: 8 },
   presetChip: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10 },
   presetChipText: { fontSize: 13, fontWeight: "500" as const },

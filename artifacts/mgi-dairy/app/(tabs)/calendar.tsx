@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
+import { BowelTrafficLight } from "@/components/BowelTrafficLight";
 import { useApp, BowelLog, MealEntry } from "@/context/AppContext";
 import { calcSleepHours, calcSleepHoursNum } from "@/hooks/useDateString";
 import { SimpleTimeInput, parse24h, to24h } from "@/components/WheelPicker";
@@ -590,15 +591,7 @@ export default function CalendarScreen() {
       >
         {showImageViewer ? <CardPhotos photos={viewerImages} index={viewerIndex} onIndex={showPhoto} /> : <>
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Bowel Movement Color</Text>
-                  <View style={styles.radioRow}>
-                    {([["red", "Severe"], ["yellow", "Moderate"], ["green", "Normal"]] as [BowelColor, string][]).map(([c, label]) => (
-                      <TouchableOpacity key={c} style={[styles.radioOption, { backgroundColor: colors.sectionBg, borderColor: bowelColor === c ? bowelDotColor(c) : "transparent", borderWidth: 2 }]} onPress={() => setBowelColor(c)}>
-                        <View style={[styles.radioColorDot, { backgroundColor: bowelDotColor(c) }]} />
-                        <Text style={[styles.radioLabel, { color: colors.text }]}>{label}</Text>
-                        {bowelColor === c && <Feather name="check" size={14} color={bowelDotColor(c)} style={{ marginLeft: "auto" }} />}
-                      </TouchableOpacity>
-                    ))}
-                  </View>
+                  <BowelTrafficLight value={bowelColor} onChange={setBowelColor} />
 
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginTop: 12 }]}>BM Count</Text>
                   <View style={[styles.countRow, { backgroundColor: colors.sectionBg }]}>
@@ -1076,10 +1069,6 @@ const styles = StyleSheet.create({
   dailyEmptyText: { fontSize: 13 },
   bowelDot: { width: 12, height: 12, borderRadius: 6, marginRight: 8 },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.5, marginBottom: 10 },
-  radioRow: { gap: 8, marginBottom: 12 },
-  radioOption: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
-  radioColorDot: { width: 14, height: 14, borderRadius: 7, marginRight: 10 },
-  radioLabel: { fontSize: 15, fontWeight: "500" as const },
   countRow: { flexDirection: "row", alignItems: "center", borderRadius: 12, padding: 8, gap: 10, marginBottom: 16 },
   countBtn: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   countInput: { fontSize: 24, fontWeight: "700" as const, minWidth: 50, textAlign: "center" },
