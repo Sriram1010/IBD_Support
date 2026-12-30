@@ -22,7 +22,7 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 artifacts-monorepo/
 ├── artifacts/              # Deployable applications
 │   ├── api-server/         # Express API server
-│   └── mgi-dairy/          # MGI Dairy - Expo mobile app (IBD tracker)
+│   └── mgi-dairy/          # Happy Colon - Expo mobile app (IBD tracker)
 ├── lib/                    # Shared libraries
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
@@ -48,7 +48,7 @@ Every package extends `tsconfig.base.json` which sets `composite: true`. The roo
 
 ### `artifacts/mgi-dairy` (`@workspace/mgi-dairy`)
 
-MGI Dairy — Expo React Native mobile app for IBD (Inflammatory Bowel Disease) tracking.
+Happy Colon — Expo React Native mobile app for IBD (Inflammatory Bowel Disease) tracking.
 
 **Features:**
 - **Diary Tab**: Meal log (table with time, food, photo columns), water intake (ml/gal toggle, voice + manual input, progress bar), sleep log (bedtime/wake time, total hours)

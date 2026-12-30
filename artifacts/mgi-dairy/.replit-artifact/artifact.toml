@@ -1,6 +1,6 @@
 kind = "mobile"
 previewPath = "/"
-title = "MGI Dairy"
+title = "Happy Colon"
 version = "1.0.0"
 id = "artifacts/mgi-dairy"
 router = "expo-domain"
