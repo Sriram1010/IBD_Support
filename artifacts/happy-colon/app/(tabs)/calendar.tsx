@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
+import { DayTrend } from "@/components/DayTrend";
 import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
 import { useApp, BowelLog, BowelEntry, bowelEntries, MealEntry } from "@/context/AppContext";
 import { calcSleepHours, calcSleepHoursNum } from "@/hooks/useDateString";
@@ -38,10 +39,10 @@ function CalSimple24hInput({ value, onChange, colors }: { value: string; onChang
   );
 }
 
-type ViewMode = "monthly" | "weekly" | "yearly";
+type ViewMode = "daily" | "weekly" | "monthly" | "yearly";
 type BowelColor = "red" | "yellow" | "green";
 type TrendMetric = "water" | "sleep" | "stoolType" | "weight";
-type TrendPeriod = "weekly" | "monthly" | "yearly";
+type TrendPeriod = ViewMode;
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MON_SUN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -96,7 +97,7 @@ export default function CalendarScreen() {
   const today = new Date();
   const todayStr = toDateStr(today.getFullYear(), today.getMonth(), today.getDate());
 
-  const [viewMode, setViewMode] = useState<ViewMode>("weekly");
+  const [viewMode, setViewMode] = useState<ViewMode>("daily");
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [selectedDate, setSelectedDate] = useState(todayStr);
@@ -131,7 +132,13 @@ export default function CalendarScreen() {
     addSleepLog, updateSleepLog,
     saveWeightEntry,
     addMeal, updateMeal, deleteMeal,
+    getTodayExercise,
   } = useApp();
+
+  const exercise = getTodayExercise(todayStr);
+  const exerciseMinutes = exercise
+    ? exercise.running + exercise.walking + exercise.strengthTraining + exercise.cardio + (exercise.customActivities ?? []).reduce((sum, a) => sum + a.minutes, 0)
+    : 0;
 
   const bowelMap = useMemo(() => {
     const map: Record<string, BowelLog> = {};
@@ -271,15 +278,29 @@ export default function CalendarScreen() {
   const selectedWeight = weightMap[selectedDate];
   const selectedDayPhotos = bowelMap[selectedDate]?.photos ?? [];
 
-  const showBmToday = trendMetric === "stoolType" && trendPeriod === "weekly";
+  const todaySleepLog = sleepLogs.find((entry) => entry.date === todayStr);
+  const todayWater = waterEntries.filter((w) => w.date === todayStr).sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
+  const todayBm = bowelEntries(bowelMap[todayStr]);
+  const waterTotal = todayWater.reduce((sum, w) => sum + w.amountMl, 0);
+  const totals = {
+    meals: String(meals.filter((m) => m.date === todayStr).length),
+    water: `${waterTotal} ml`,
+    sleep: todaySleepLog ? calcSleepHours(todaySleepLog.bedtime, todaySleepLog.wakeTime) : "Not logged",
+    sleepTimes: todaySleepLog ? `${todaySleepLog.bedtime} to ${todaySleepLog.wakeTime}` : "Sleep is logged once a day",
+    exercise: `${exerciseMinutes} min`,
+    bowel: String(todayBm.length),
+    weight: weightMap[todayStr] ? `${weightMap[todayStr].toFixed(1)} kg` : "Not logged",
+  };
+
+  // Running totals through today, for the entries that have a time.
+  const timed = trendMetric === "water"
+    ? todayWater.map((w) => ({ time: w.time, amount: w.amountMl, color: colors.teal }))
+    : todayBm.map((e) => ({ time: e.time, amount: 1, color: getStoolTypeColor(e.color) }));
+  const untimed = timed.filter((e) => !e.time).length;
+  let running = 0;
+  const dayPoints = timed.filter((e) => e.time).map((e) => ({ time: e.time!, total: (running += e.amount), color: e.color }));
 
   const getTrendData = (): { label: string; value: number; pointColor: string }[] => {
-    // In the weekly view, BM is today's running count at the time of each entry.
-    if (showBmToday) {
-      return bowelEntries(bowelMap[todayStr]).map((entry, i) => ({
-        label: entry.time ? clockLabel(entry.time) : "—", value: i + 1, pointColor: getStoolTypeColor(entry.color),
-      }));
-    }
     if (trendPeriod === "weekly") {
       const monday = getMondayOfWeek(todayStr);
       const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -296,6 +317,10 @@ export default function CalendarScreen() {
           value = sl ? calcSleepHoursNum(sl.bedtime, sl.wakeTime) : 0;
           const pct = Math.min((value / sleepGoalHours) * 100, 100);
           pointColor = value > 0 ? getProgressColor(pct) : "#9CA3AF";
+        } else if (trendMetric === "stoolType") {
+          const b = bowelMap[d];
+          value = bowelEntries(b).length;
+          pointColor = getStoolTypeColor(b?.color);
         } else if (trendMetric === "weight") {
           value = weightMap[d] ?? 0;
           if (value > 0 && weightGoalKg > 0) {
@@ -371,7 +396,8 @@ export default function CalendarScreen() {
     : trendMetric === "stoolType" ? colors.success
     : colors.tint;
 
-  const metricUnit = showBmToday ? "count by time, today"
+  const bmPerDay = trendMetric === "stoolType" && trendPeriod === "weekly";
+  const metricUnit = bmPerDay ? "movements per day"
     : trendMetric === "water" ? "ml"
     : trendMetric === "sleep" ? "hrs"
     : trendMetric === "stoolType" ? "level"
@@ -393,8 +419,8 @@ export default function CalendarScreen() {
 
       <View style={[styles.viewTabsRow, { backgroundColor: colors.background }]}>
         <View style={[styles.viewTabs, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {(["weekly", "monthly", "yearly"] as ViewMode[]).map((mode) => (
-            <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => setViewMode(mode)}>
+          {(["daily", "weekly", "monthly", "yearly"] as ViewMode[]).map((mode) => (
+            <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => { setViewMode(mode); if (mode === "daily") setSelectedDate(todayStr); }}>
               <Text style={[styles.viewTabText, { color: viewMode === mode ? colors.headerText : colors.textSecondary }]}>{mode.charAt(0).toUpperCase() + mode.slice(1)}</Text>
             </TouchableOpacity>
           ))}
@@ -402,6 +428,19 @@ export default function CalendarScreen() {
       </View>
 
       <AutoHideScrollView contentContainerStyle={{ paddingBottom: bottomPad }}>
+        {viewMode === "daily" && (
+          <View style={[styles.calCard, { backgroundColor: colors.card }]}>
+            <Text style={[styles.monthLabel, { color: colors.text, marginBottom: 12 }]}>Today's totals</Text>
+            <View style={styles.totals}>
+              {([["Meals", totals.meals], ["Water", totals.water], ["Sleep", totals.sleep], ["Exercise", totals.exercise], ["Bowel", totals.bowel], ["Weight", totals.weight]] as const).map(([label, value]) => (
+                <View key={label} testID={`total-${label.toLowerCase()}`} style={[styles.total, { backgroundColor: colors.background }]}>
+                  <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{label}</Text>
+                  <Text style={[styles.totalValue, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>{value === "Not logged" ? "—" : value}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
         {viewMode === "monthly" && (
           <MonthlyView viewYear={viewYear} viewMonth={viewMonth} todayStr={todayStr} selectedDate={selectedDate} bowelMap={bowelMap} colors={colors} onPrev={prevMonth} onNext={nextMonth} onDayTap={handleDayTap} />
         )}
@@ -433,11 +472,19 @@ export default function CalendarScreen() {
               })}
             </View>
           </ScrollView>
-          {showBmToday && trendData.length === 0 ? (
-            <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center", paddingVertical: 32 }]}>No bowel movements logged today</Text>
+          {trendPeriod !== "daily" ? (
+            <LineChart data={trendData} color={metricColor} unit={metricUnit} colors={colors} counts={bmPerDay} scrollable={trendPeriod === "monthly"} />
+          ) : trendMetric === "water" || trendMetric === "stoolType" ? (
+            <>
+              <DayTrend points={dayPoints} color={metricColor} unit={trendMetric === "water" ? "ml" : "Count"} colors={colors} />
+              {dayPoints.length === 0 && <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center" }]}>Nothing logged with a time today</Text>}
+              {untimed > 0 && <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center" }]}>{untimed} without a time, not shown</Text>}
+            </>
           ) : (
-            <LineChart data={trendData} color={metricColor} unit={metricUnit} colors={colors} counts={showBmToday}
-              scrollable={trendPeriod === "monthly" || (showBmToday && trendData.length > 6)} spacing={showBmToday ? 44 : 26} />
+            <View style={styles.daySingle}>
+              <Text style={[styles.daySingleValue, { color: colors.text }]}>{trendMetric === "sleep" ? totals.sleep : totals.weight}</Text>
+              <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{trendMetric === "sleep" ? totals.sleepTimes : "Weight is logged once a day"}</Text>
+            </View>
           )}
           {trendMetric === "stoolType" && (
             <View style={styles.legendRow}>
@@ -802,13 +849,8 @@ function LegendDot({ color, label }: { color: string; label: string }) {
   );
 }
 
-function clockLabel(time: string) {
-  const [h, m] = time.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")}${h < 12 ? "a" : "p"}`;
-}
-
-function LineChart({ data, color, unit, colors, scrollable, spacing = 26, counts }: { data: { label: string; value: number; pointColor: string }[]; color: string; unit: string; colors: any; scrollable?: boolean; spacing?: number; counts?: boolean }) {
-  const PT_SPACING = spacing;
+function LineChart({ data, color, unit, colors, scrollable, counts }: { data: { label: string; value: number; pointColor: string }[]; color: string; unit: string; colors: any; scrollable?: boolean; counts?: boolean }) {
+  const PT_SPACING = 26;
   const padL = 36; const padR = 16; const padT = 14; const padB = 28;
   const H = 130;
   const plotW = scrollable ? Math.max((data.length - 1) * PT_SPACING, 252) : 252;
@@ -1007,6 +1049,11 @@ const styles = StyleSheet.create({
   photoThumbWrap: { marginRight: 10, alignItems: "center" },
   photoThumb: { width: 70, height: 70, borderRadius: 12 },
   photoThumbDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
+  totals: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  total: { width: "31%", flexGrow: 1, borderRadius: 16, padding: 10 },
+  totalValue: { fontSize: 16, fontFamily: "BricolageGrotesque_700Bold", marginTop: 2 },
+  daySingle: { alignItems: "center", paddingVertical: 28, gap: 4 },
+  daySingleValue: { fontSize: 32, fontFamily: "BricolageGrotesque_700Bold" },
   trendCard: { marginHorizontal: 20, marginBottom: 12, borderRadius: 12, padding: 17 },
   trendTitle: { fontSize: 17, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 14, letterSpacing: -0.3 },
   chipRow: { flexDirection: "row", gap: 8 },

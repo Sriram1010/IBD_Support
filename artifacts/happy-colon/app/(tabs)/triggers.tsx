@@ -67,6 +67,12 @@ function FoodScreen() {
   const [showCategorySheet, setShowCategorySheet] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [renamingId, setRenamingId] = useState<FoodCategory | null>(null);
+  const [nameError, setNameError] = useState("");
+  const [foodError, setFoodError] = useState("");
+  // Alert.alert does nothing in a browser, so choices and confirmations use cards.
+  const [confirm, setConfirm] = useState<{ title: string; message: string; onConfirm: () => void } | null>(null);
+  const [moving, setMoving] = useState<FoodTrigger | null>(null);
   const [isReordering, setIsReordering] = useState(false);
 
   useEffect(() => {
@@ -141,36 +147,41 @@ function FoodScreen() {
     };
 
   const openAddCategory = () => {
+    setRenamingId(null);
     setNewCategoryName("");
+    setNameError("");
     setShowCategorySheet(true);
   };
 
-  const handleAddCategory = async () => {
-    const trimmedName = newCategoryName.trim();
+  const openRenameCategory = (cat: FoodCategory) => {
+    setRenamingId(cat);
+    setNewCategoryName(getCategoryMeta(cat).label);
+    setNameError("");
+    setShowCategorySheet(true);
+  };
+
+  const handleSaveCategory = async () => {
+    const trimmedName = newCategoryName.trim().replace(/\s+/g, " ");
     if (!trimmedName) {
-      Alert.alert("Name required", "Please enter a name for the new food card.");
+      setNameError("Please enter a name for the food card.");
       return;
     }
 
-    const existingNames = [
+    const taken = [
       ...DEFAULT_ORDER.map((id) => CATEGORY_META[id].label),
-      ...customCategories.map((card) => card.label),
-    ];
-    if (existingNames.some((label) => label.toLowerCase() === trimmedName.toLowerCase())) {
-      Alert.alert("Card already exists", "Choose a different name for this food card.");
+      ...customCategories.filter((card) => card.id !== renamingId).map((card) => card.label),
+    ].some((label) => label.toLowerCase() === trimmedName.toLowerCase());
+    if (taken) {
+      setNameError("Card name already exists. Please give it a different name.");
       return;
     }
 
     setIsAddingCategory(true);
-    const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const newCard: FoodCategoryCard = {
-      id,
-      label: trimmedName,
-      color: CUSTOM_CATEGORY_COLORS[customCategories.length % CUSTOM_CATEGORY_COLORS.length],
-      icon: "tag",
-    };
-    const nextCustomCategories = [...customCategories, newCard];
-    const nextOrder = [...categoryOrder, id];
+    const id = renamingId ?? `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const nextCustomCategories = renamingId
+      ? customCategories.map((card) => (card.id === renamingId ? { ...card, label: trimmedName } : card))
+      : [...customCategories, { id, label: trimmedName, color: CUSTOM_CATEGORY_COLORS[customCategories.length % CUSTOM_CATEGORY_COLORS.length], icon: "tag" }];
+    const nextOrder = renamingId ? categoryOrder : [...categoryOrder, id];
     try {
       await Promise.all([
         AsyncStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(nextCustomCategories)),
@@ -181,7 +192,7 @@ function FoodScreen() {
       setShowCategorySheet(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
-      Alert.alert("Could not add card", "Please try again.");
+      setNameError("Could not save the card. Please try again.");
     } finally {
       setIsAddingCategory(false);
     }
@@ -192,6 +203,7 @@ function FoodScreen() {
     setFood("");
     setNotes("");
     setCategory(cat);
+    setFoodError("");
     setShowSheet(true);
   };
 
@@ -200,11 +212,12 @@ function FoodScreen() {
     setFood(t.food);
     setNotes(t.notes);
     setCategory(t.category ?? "trigger");
+    setFoodError("");
     setShowSheet(true);
   };
 
   const handleSave = async () => {
-    if (!food.trim()) { Alert.alert("Required", "Please enter a food name."); return; }
+    if (!food.trim()) { setFoodError("Please enter a food name."); return; }
     if (editId) {
       await updateFoodTrigger(editId, { food: food.trim(), notes: notes.trim(), category });
     } else {
@@ -216,61 +229,31 @@ function FoodScreen() {
 
   const handleDelete = (id: string, name: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert("Delete?", name, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => deleteFoodTrigger(id) },
-    ]);
+    setConfirm({ title: "Delete food?", message: name, onConfirm: () => deleteFoodTrigger(id) });
   };
 
-  const handleMove = (item: FoodTrigger) => {
-    const options = categoryOrder.filter((c) => c !== (item.category ?? "trigger"));
-    Alert.alert("Move to…", undefined, [
-      ...options.map((c) => ({ text: getCategoryMeta(c).label, onPress: () => updateFoodTrigger(item.id, { category: c, date: today, time: formatTimeFromDate(new Date()) }) })),
-      { text: "Cancel", style: "cancel" },
-    ]);
+  const moveFood = (cat: FoodCategory) => {
+    if (moving) updateFoodTrigger(moving.id, { category: cat, date: today, time: formatTimeFromDate(new Date()) });
+    setMoving(null);
   };
 
   const handleDeleteCategory = (cat: FoodCategory) => {
-    if (categoryOrder.length <= 1) {
-      Alert.alert("Keep one food card", "At least one food card must remain.");
-      return;
-    }
-
-    const meta = getCategoryMeta(cat);
     const items = byCategory(cat);
-    const fallbackCategory =
-      categoryOrder.find((id) => id !== cat && id === "trigger") ??
-      categoryOrder.find((id) => id !== cat) as FoodCategory;
-    const fallbackMeta = getCategoryMeta(fallbackCategory);
-    const itemMessage = items.length
-      ? `Foods in this card will be moved to ${fallbackMeta.label}.`
-      : "This card has no foods in it.";
-
-    Alert.alert(`Delete ${meta.label}?`, itemMessage, [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Delete card",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await Promise.all(
-              items.map((item) => updateFoodTrigger(item.id, { category: fallbackCategory })),
-            );
-            const nextOrder = categoryOrder.filter((id) => id !== cat);
-            const nextCustomCategories = customCategories.filter((card) => card.id !== cat);
-            await Promise.all([
-              saveOrder(nextOrder),
-              AsyncStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(nextCustomCategories)),
-            ]);
-            setCategoryOrder(nextOrder);
-            setCustomCategories(nextCustomCategories);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-          } catch {
-            Alert.alert("Could not delete card", "Please try again.");
-          }
-        },
+    setConfirm({
+      title: `Delete ${getCategoryMeta(cat).label}?`,
+      message: items.length ? `Foods in this card will be moved to ${getCategoryMeta("trigger").label}.` : "This card has no foods in it.",
+      onConfirm: async () => {
+        await Promise.all(items.map((item) => updateFoodTrigger(item.id, { category: "trigger" })));
+        const nextOrder = categoryOrder.filter((id) => id !== cat);
+        const nextCustomCategories = customCategories.filter((card) => card.id !== cat);
+        await Promise.all([
+          saveOrder(nextOrder),
+          AsyncStorage.setItem(CUSTOM_CATEGORIES_KEY, JSON.stringify(nextCustomCategories)),
+        ]);
+        setCategoryOrder(nextOrder);
+        setCustomCategories(nextCustomCategories);
       },
-    ]);
+    });
   };
 
   const topPad = Platform.OS === "web" ? 67 + insets.top : insets.top;
@@ -380,6 +363,15 @@ function FoodScreen() {
                           <Feather name="plus" size={14} color={colors.onAccent} />
                       </TouchableOpacity>
                     )}
+                    {!DEFAULT_ORDER.includes(cat) && <>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel={`Rename ${meta.label} card`}
+                      style={[styles.sectionDeleteBtn, { backgroundColor: colors.sectionBg }]}
+                      onPress={() => openRenameCategory(cat)}
+                    >
+                      <Feather name="edit-2" size={13} color={colors.text} />
+                    </TouchableOpacity>
                     <TouchableOpacity
                       testID={`delete-food-card-${cat}`}
                       accessibilityRole="button"
@@ -389,6 +381,7 @@ function FoodScreen() {
                     >
                       <Feather name="trash-2" size={13} color={colors.destructive} />
                     </TouchableOpacity>
+                    </>}
                   </View>
                 </View>
 
@@ -418,13 +411,13 @@ function FoodScreen() {
                       </View>
                       {!isReordering && (
                         <View style={styles.foodActions}>
-                          <TouchableOpacity onPress={() => handleMove(t)} style={[styles.actionBtn, { backgroundColor: colors.sectionBg }]}>
+                          <TouchableOpacity accessibilityLabel={`Move ${t.food}`} onPress={() => setMoving(t)} style={[styles.actionBtn, { backgroundColor: colors.sectionBg }]}>
                             <Feather name="move" size={13} color={meta.color} />
                           </TouchableOpacity>
-                          <TouchableOpacity onPress={() => openEdit(t)} style={[styles.actionBtn, { backgroundColor: colors.sectionBg }]}>
+                          <TouchableOpacity accessibilityLabel={`Edit ${t.food}`} onPress={() => openEdit(t)} style={[styles.actionBtn, { backgroundColor: colors.sectionBg }]}>
                             <Feather name="edit-2" size={13} color={colors.tint} />
                           </TouchableOpacity>
-                          <TouchableOpacity onPress={() => handleDelete(t.id, t.food)} style={[styles.actionBtn, { backgroundColor: colors.sectionBg }]}>
+                          <TouchableOpacity accessibilityLabel={`Delete ${t.food}`} onPress={() => handleDelete(t.id, t.food)} style={[styles.actionBtn, { backgroundColor: colors.sectionBg }]}>
                             <Feather name="trash-2" size={13} color={colors.destructive} />
                           </TouchableOpacity>
                         </View>
@@ -438,21 +431,23 @@ function FoodScreen() {
         </AutoHideScrollView>
 
         {/* ADD CATEGORY SHEET */}
-        <FloatingCard visible={showCategorySheet} onClose={() => setShowCategorySheet(false)} title="New food card" icon="grid" tint="yellow">
+        <FloatingCard visible={showCategorySheet} onClose={() => setShowCategorySheet(false)} title={renamingId ? "Rename card" : "New food card"} icon="grid" tint="yellow">
                   <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Card name</Text>
                   <TextInput
                     testID="new-food-card-name-input"
                     style={[styles.input, { backgroundColor: colors.inputBg, color: colors.text }]}
                     value={newCategoryName}
-                    onChangeText={setNewCategoryName}
+                    onChangeText={(value) => { setNewCategoryName(value); setNameError(""); }}
                     placeholder="e.g. Foods to test"
                     placeholderTextColor={colors.placeholder}
                     maxLength={30}
                     autoFocus
                   />
-                  <Text style={[styles.cardHelperText, { color: colors.textSecondary }]}>
-                    The new card will include its own + button for adding foods.
-                  </Text>
+                  {nameError ? (
+                    <Text accessibilityRole="alert" style={[styles.cardHelperText, { color: colors.destructive }]}>{nameError}</Text>
+                  ) : !renamingId && (
+                    <Text style={[styles.cardHelperText, { color: colors.textSecondary }]}>The new card will include its own + button for adding foods.</Text>
+                  )}
                   <View style={styles.modalButtons}>
                     <TouchableOpacity
                       style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]}
@@ -464,12 +459,32 @@ function FoodScreen() {
                     <TouchableOpacity
                       testID="save-food-card-button"
                       style={[styles.saveBtn, { backgroundColor: colors.purple, opacity: isAddingCategory ? 0.65 : 1 }]}
-                      onPress={handleAddCategory}
+                      onPress={handleSaveCategory}
                       disabled={isAddingCategory}
                     >
-                      <Text style={[styles.saveText, { color: "#FFFFFF" }]}>{isAddingCategory ? "Adding…" : "Add card"}</Text>
+                      <Text style={[styles.saveText, { color: "#FFFFFF" }]}>{isAddingCategory ? "Saving…" : renamingId ? "Save name" : "Add card"}</Text>
                     </TouchableOpacity>
                   </View>
+        </FloatingCard>
+
+        <FloatingCard visible={!!confirm} onClose={() => setConfirm(null)} title={confirm?.title ?? ""} icon="trash-2" tint="yellow">
+          <Text style={[styles.confirmText, { color: colors.text }]}>{confirm?.message}</Text>
+          <View style={styles.modalButtons}>
+            <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setConfirm(null)}>
+              <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="confirm-delete" style={[styles.saveBtn, { backgroundColor: colors.destructive }]} onPress={() => { confirm?.onConfirm(); setConfirm(null); }}>
+              <Text style={[styles.saveText, { color: "#FFFFFF" }]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
+        </FloatingCard>
+
+        <FloatingCard visible={!!moving} onClose={() => setMoving(null)} title="Move to" icon="move" tint="yellow">
+          {categoryOrder.filter((c) => c !== (moving?.category ?? "trigger")).map((c) => (
+            <TouchableOpacity key={c} accessibilityRole="button" style={[styles.moveRow, { backgroundColor: colors.card }]} onPress={() => moveFood(c)}>
+              <Text style={[styles.saveText, { color: colors.text }]}>{getCategoryMeta(c).label}</Text>
+            </TouchableOpacity>
+          ))}
         </FloatingCard>
 
         {/* ADD/EDIT SHEET */}
@@ -520,6 +535,7 @@ function FoodScreen() {
                     </TouchableOpacity>
                   </View>
 
+                  {!!foodError && <Text accessibilityRole="alert" style={[styles.cardHelperText, { color: colors.destructive }]}>{foodError}</Text>}
                   <View style={styles.modalButtons}>
                     <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowSheet(false)}>
                       <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
@@ -537,6 +553,8 @@ export default withZoom(FoodScreen, true);
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  confirmText: { fontSize: 15, lineHeight: 21, marginBottom: 8 },
+  moveRow: { padding: 15, borderRadius: 20, marginBottom: 8 },
   header: { paddingHorizontal: 22, paddingBottom: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
   headerTitle: { fontSize: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerSub: { fontSize: 12, marginTop: 3 },
