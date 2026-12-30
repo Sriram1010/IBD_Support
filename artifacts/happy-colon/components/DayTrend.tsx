@@ -1,6 +1,8 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import Svg, { Circle, Line, Polyline, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, Line, Path, Text as SvgText } from "react-native-svg";
+
+import { smoothPath } from "@/lib/smoothPath";
 
 export interface DayPoint {
   /** HH:mm */
@@ -28,10 +30,6 @@ export function DayTrend({ points, color, unit, colors }: { points: DayPoint[]; 
     const [h, m] = p.time.split(":").map(Number);
     return { ...p, x: x(h + m / 60), y: y(p.total) };
   });
-  // Steps: the total holds until the next entry.
-  let last = 0;
-  const line = [`${x(0)},${y(0)}`];
-  dots.forEach((d) => { line.push(`${d.x},${y(last)}`, `${d.x},${d.y}`); last = d.total; });
 
   return (
     <View style={s.wrap}>
@@ -46,7 +44,7 @@ export function DayTrend({ points, color, unit, colors }: { points: DayPoint[]; 
         {HOURS.map((h) => (
           <SvgText key={h} x={x(h)} y={H - 10} fontSize={9} fill={colors.textSecondary} textAnchor="middle">{hourLabel(h)}</SvgText>
         ))}
-        {dots.length > 0 && <Polyline points={line.join(" ")} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />}
+        {dots.length > 1 && <Path d={smoothPath(dots)} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />}
         {dots.map((d, i) => <Circle key={i} cx={d.x} cy={d.y} r={3.5} fill={d.color} />)}
       </Svg>
       <Text style={[s.axis, { color: colors.textSecondary }]}>Time</Text>

@@ -46,12 +46,16 @@ export default function MedsScreen() {
   const [reminderTime, setReminderTime] = useState("08:00");
   const [reminderDays, setReminderDays] = useState<string[]>(ALL_DAYS);
   const [reminderType, setReminderType] = useState<ReminderType>("notification");
+  const [nameError, setNameError] = useState("");
+  // Alert.alert does nothing in a browser, so deleting is confirmed in a card.
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
 
   const sorted = [...medications].sort((a, b) => a.name.localeCompare(b.name));
 
   const openAdd = () => {
     setEditId(null); setName(""); setNotes(""); setReminderTime("08:00"); setReminderDays(ALL_DAYS);
     setReminderType("notification");
+    setNameError("");
     setShowSheet(true);
   };
 
@@ -60,6 +64,7 @@ export default function MedsScreen() {
     setReminderTime(m.reminderTime || "08:00");
     setReminderDays(m.reminderDays ?? ALL_DAYS);
     setReminderType(m.reminderType ?? "notification");
+    setNameError("");
     setShowSheet(true);
   };
 
@@ -70,7 +75,7 @@ export default function MedsScreen() {
   };
 
   const handleSave = async () => {
-    if (!name.trim()) { Alert.alert("Required", "Please enter the medication name."); return; }
+    if (!name.trim()) { setNameError("Please enter the medication name."); return; }
     const payload = { name: name.trim(), notes: notes.trim(), reminderTime, reminderDays, reminderType };
     let id = editId;
     if (id) await updateMedication(id, payload);
@@ -88,10 +93,14 @@ export default function MedsScreen() {
 
   const handleDelete = (id: string, medName: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert("Delete medication?", medName, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => { deleteMedication(id); cancelMedReminders(id).catch(() => Alert.alert("Reminder still set", "Turn off this app's notifications in phone settings to stop it.")); } },
-    ]);
+    setDeleting({ id, name: medName });
+  };
+
+  const confirmDelete = () => {
+    if (!deleting) return;
+    deleteMedication(deleting.id);
+    cancelMedReminders(deleting.id).catch(() => Alert.alert("Reminder still set", "Turn off this app's notifications in phone settings to stop it."));
+    setDeleting(null);
   };
 
   const topPad = Platform.OS === "web" ? 67 + insets.top : insets.top;
@@ -163,10 +172,10 @@ export default function MedsScreen() {
                       </View>
                     ) : null}
                     <View style={styles.medActions}>
-                      <TouchableOpacity onPress={() => openEdit(med)} style={[styles.editBtn, { backgroundColor: colors.sectionBg }]}>
+                      <TouchableOpacity accessibilityLabel={`Edit ${med.name}`} onPress={() => openEdit(med)} style={[styles.editBtn, { backgroundColor: colors.sectionBg }]}>
                         <Feather name="edit-2" size={13} color={colors.tint} />
                       </TouchableOpacity>
-                      <TouchableOpacity onPress={() => handleDelete(med.id, med.name)} style={[styles.deleteBtn, { backgroundColor: colors.sectionBg }]}>
+                      <TouchableOpacity accessibilityLabel={`Delete ${med.name}`} onPress={() => handleDelete(med.id, med.name)} style={[styles.deleteBtn, { backgroundColor: colors.sectionBg }]}>
                         <Feather name="trash-2" size={13} color={colors.destructive} />
                       </TouchableOpacity>
                     </View>
@@ -238,6 +247,7 @@ export default function MedsScreen() {
                     </Text>
                   </View>
 
+                  {!!nameError && !name.trim() && <Text accessibilityRole="alert" style={[styles.errorText, { color: colors.destructive }]}>{nameError}</Text>}
                   <View style={styles.modalButtons}>
                     <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowSheet(false)}>
                       <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
@@ -247,12 +257,26 @@ export default function MedsScreen() {
                     </TouchableOpacity>
                   </View>
         </FloatingCard>
+
+        <FloatingCard visible={!!deleting} onClose={() => setDeleting(null)} title="Delete medication?" icon="trash-2" tint="sage">
+          <Text style={[styles.confirmText, { color: colors.text }]}>{deleting?.name}</Text>
+          <View style={styles.modalButtons}>
+            <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setDeleting(null)}>
+              <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity testID="confirm-delete" style={[styles.saveBtn, { backgroundColor: colors.destructive }]} onPress={confirmDelete}>
+              <Text style={[styles.saveText, { color: "#FFFFFF" }]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
+        </FloatingCard>
       </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  errorText: { fontSize: 13, marginTop: 12 },
+  confirmText: { fontSize: 15, lineHeight: 21 },
   header: { paddingHorizontal: 22, paddingBottom: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
   headerTitle: { fontSize: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerSub: { fontSize: 12, marginTop: 3 },

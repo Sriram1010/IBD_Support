@@ -10,8 +10,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import Colors from "@/constants/colors";
 import { WeightDial } from "@/components/WeightDial";
+import { ExerciseForm, ExerciseList, clockTime, newExerciseEntry } from "@/components/ExerciseEntries";
 import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
-import { useApp, MealEntry, CustomActivity, BowelEntry, bowelEntries } from "@/context/AppContext";
+import { useApp, MealEntry, BowelEntry, bowelEntries, ExerciseEntry, exerciseEntries } from "@/context/AppContext";
 import {
   useDateString, formatTimeFromDate, formatDisplayDate,
   mlToGallons, calcSleepHours, calcSleepHoursNum,
@@ -96,7 +97,7 @@ export default function DiaryScreen() {
     addMeal, updateMeal, deleteMeal,
     addWaterEntry, deleteWaterEntry, updateWaterEntry,
     addSleepLog, updateSleepLog,
-    saveExerciseLog, getTodayExercise,
+    saveExerciseEntry, deleteExerciseEntry, getTodayExercise,
     saveBowelEntry, deleteBowelEntry,
     saveWeightEntry, deleteWeightEntry, getWeightEntry,
     waterGoalMl, setWaterGoalMl,
@@ -126,11 +127,10 @@ export default function DiaryScreen() {
 
   const [showMealModal, setShowMealModal] = useState(false);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
-  const [showWaterModal, setShowWaterModal] = useState(false);
   const [showGoalModal, setShowGoalModal] = useState(false);
   const [showSleepSheet, setShowSleepSheet] = useState(false);
   const [showSleepGoalModal, setShowSleepGoalModal] = useState(false);
-  const [showExerciseSheet, setShowExerciseSheet] = useState(false);
+  const [exerciseDraft, setExerciseDraft] = useState<ExerciseEntry | null>(null);
   const [showExerciseGoalModal, setShowExerciseGoalModal] = useState(false);
   const [showWeightSheet, setShowWeightSheet] = useState(false);
   const [showWeightGoalModal, setShowWeightGoalModal] = useState(false);
@@ -154,22 +154,13 @@ export default function DiaryScreen() {
   const [mealFats, setMealFats] = useState("");
   const [mealFiber, setMealFiber] = useState("");
 
-  const [waterManual, setWaterManual] = useState("");
-  const [waterNotes, setWaterNotes] = useState("");
-  const [editingWaterId, setEditingWaterId] = useState<string | null>(null);
-  const [editWaterAmount, setEditWaterAmount] = useState("");
+  // The water entry being added (no id) or edited.
+  const [waterDraft, setWaterDraft] = useState<{ id: string; amount: string; time: string; notes: string } | null>(null);
+  const [waterError, setWaterError] = useState("");
 
   const [bedtime, setBedtime] = useState("22:00");
   const [wakeTime, setWakeTime] = useState("07:00");
   const [sleepNotes, setSleepNotes] = useState("");
-
-  const [exRunning, setExRunning] = useState("0");
-  const [exWalking, setExWalking] = useState("0");
-  const [exStrength, setExStrength] = useState("0");
-  const [exCardio, setExCardio] = useState("0");
-  const [customActivities, setCustomActivities] = useState<CustomActivity[]>([]);
-  const [newActivityName, setNewActivityName] = useState("");
-  const [newActivityMins, setNewActivityMins] = useState("");
 
   const [weightInput, setWeightInput] = useState("");
   const [weightNotes, setWeightNotes] = useState("");
@@ -206,10 +197,6 @@ export default function DiaryScreen() {
     (todayExercise?.strengthTraining ?? 0) + (todayExercise?.cardio ?? 0) +
     (todayExercise?.customActivities ?? []).reduce((s, a) => s + a.minutes, 0);
   const exercisePct = Math.min((totalExerciseMin / exerciseGoalMinutes) * 100, 100);
-  const exTotalSheet = parseInt(exRunning || "0", 10) + parseInt(exWalking || "0", 10) +
-    parseInt(exStrength || "0", 10) + parseInt(exCardio || "0", 10) +
-    customActivities.reduce((s, a) => s + a.minutes, 0);
-
   const kgToLbs = (kg: number) => (kg * 2.20462).toFixed(1);
   const lbsToKg = (lbs: number) => lbs / 2.20462;
   const weightDisplayStr = todayWeight
@@ -302,29 +289,23 @@ export default function DiaryScreen() {
     ]);
   };
 
-  const handleManualWater = async () => {
-    const amount = parseFloat(waterManual);
-    if (isNaN(amount) || amount <= 0) { Alert.alert("Invalid", "Enter a number > 0."); return; }
-    const ml = waterUnit === "gal" ? Math.round(amount * 3785.41) : Math.round(amount);
-    await addWaterEntry({ date: today, amountMl: ml, time: formatTimeFromDate(new Date()) });
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setWaterManual("");
+  const openWaterForm = (entry?: (typeof waterEntries)[number]) => {
+    setWaterError("");
+    setWaterDraft(entry
+      ? { id: entry.id, amount: waterUnit === "gal" ? mlToGallons(entry.amountMl) : String(entry.amountMl), time: entry.time ?? "", notes: entry.notes ?? "" }
+      : { id: "", amount: "", time: formatTimeFromDate(new Date()), notes: "" });
   };
 
   const handleSaveWater = async () => {
-    if (waterManual.trim()) {
-      const amount = parseFloat(waterManual);
-      if (!isNaN(amount) && amount > 0) {
-        const ml = waterUnit === "gal" ? Math.round(amount * 3785.41) : Math.round(amount);
-        await addWaterEntry({ date: today, amountMl: ml, time: formatTimeFromDate(new Date()), notes: waterNotes.trim() || undefined });
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      }
-    }
+    if (!waterDraft) return;
+    const amount = parseFloat(waterDraft.amount);
+    const ml = waterUnit === "gal" ? Math.round(amount * 3785.41) : Math.round(amount);
+    if (!(ml > 0)) { setWaterError("Enter an amount above 0."); return; }
+    const values = { amountMl: ml, time: waterDraft.time || undefined, notes: waterDraft.notes.trim() || undefined };
+    if (waterDraft.id) await updateWaterEntry(waterDraft.id, values);
+    else await addWaterEntry({ date: today, ...values });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setWaterManual("");
-    setWaterNotes("");
-    setEditingWaterId(null);
-    setShowWaterModal(false);
+    setWaterDraft(null);
   };
 
   const handleSaveSleep = async () => {
@@ -332,27 +313,6 @@ export default function DiaryScreen() {
     else await addSleepLog({ date: today, bedtime, wakeTime, notes: sleepNotes });
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowSleepSheet(false);
-  };
-
-  const handleAddCustomActivity = () => {
-    if (!newActivityName.trim()) return;
-    const mins = parseInt(newActivityMins, 10);
-    if (isNaN(mins) || mins <= 0) return;
-    setCustomActivities((prev) => [...prev, { name: newActivityName.trim(), minutes: mins }]);
-    setNewActivityName(""); setNewActivityMins("");
-  };
-
-  const handleSaveExercise = async () => {
-    await saveExerciseLog({
-      date: today,
-      running: parseInt(exRunning || "0", 10),
-      walking: parseInt(exWalking || "0", 10),
-      strengthTraining: parseInt(exStrength || "0", 10),
-      cardio: parseInt(exCardio || "0", 10),
-      customActivities,
-    });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setShowExerciseSheet(false);
   };
 
   const handleSaveWaterGoal = async () => {
@@ -419,16 +379,6 @@ export default function DiaryScreen() {
     setShowNutritionGoalModal(false);
   };
 
-  const openExercise = () => {
-    setExRunning(String(todayExercise?.running ?? 0));
-    setExWalking(String(todayExercise?.walking ?? 0));
-    setExStrength(String(todayExercise?.strengthTraining ?? 0));
-    setExCardio(String(todayExercise?.cardio ?? 0));
-    setCustomActivities(todayExercise?.customActivities ?? []);
-    setNewActivityName(""); setNewActivityMins("");
-    setShowExerciseSheet(true);
-  };
-
   const openSleep = () => {
     setBedtime(todaySleep?.bedtime ?? "22:00");
     setWakeTime(todaySleep?.wakeTime ?? "07:00");
@@ -452,24 +402,23 @@ export default function DiaryScreen() {
   };
 
   const closeSteps = () => {
-    setShowMealModal(false); setShowWaterModal(false); setShowGoalModal(false); setShowSleepSheet(false);
-    setShowSleepGoalModal(false); setShowExerciseSheet(false); setShowExerciseGoalModal(false);
+    setShowMealModal(false); setWaterDraft(null); setShowGoalModal(false); setShowSleepSheet(false);
+    setShowSleepGoalModal(false); setExerciseDraft(null); setShowExerciseGoalModal(false);
     setShowWeightSheet(false); setShowWeightGoalModal(false); setShowNutritionGoalModal(false);
-    setShowImageViewer(null); setEditingWaterId(null); setBowelDraft(null);
+    setShowImageViewer(null); setBowelDraft(null);
   };
   const closeCard = () => { closeSteps(); setActiveEntry(null); };
-  const closeWaterForm = () => { setShowWaterModal(false); setWaterManual(""); setWaterNotes(""); setEditingWaterId(null); };
 
   // The add / edit / goal screen currently showing inside the card, if any.
   const step =
     showImageViewer ? { title: "Photos", back: () => setShowImageViewer(null) }
     : bowelDraft ? { title: bowelDraft.id ? "Edit entry" : "Add entry", back: () => setBowelDraft(null) }
     : showMealModal ? { title: editingMealId ? "Edit meal" : "Add food", back: () => setShowMealModal(false) }
-    : showWaterModal ? { title: "Add water", back: closeWaterForm }
+    : waterDraft ? { title: waterDraft.id ? "Edit water" : "Add water", back: () => setWaterDraft(null) }
     : showGoalModal ? { title: "Water goal", back: () => setShowGoalModal(false) }
     : showSleepSheet ? { title: "Sleep log", back: () => setShowSleepSheet(false) }
     : showSleepGoalModal ? { title: "Sleep goal", back: () => setShowSleepGoalModal(false) }
-    : showExerciseSheet ? { title: "Log exercise", back: () => setShowExerciseSheet(false) }
+    : exerciseDraft ? { title: exerciseDraft.id ? "Edit exercise" : "Add exercise", back: () => setExerciseDraft(null) }
     : showExerciseGoalModal ? { title: "Exercise goal", back: () => setShowExerciseGoalModal(false) }
     : showWeightSheet ? { title: todayWeight ? "Edit weight" : "Log weight", back: () => setShowWeightSheet(false) }
     : showWeightGoalModal ? { title: "Weight goal", back: () => setShowWeightGoalModal(false) }
@@ -625,32 +574,18 @@ export default function DiaryScreen() {
             {waterEntries.filter((w) => w.date === today).length > 0 && (
             <View style={[styles.waterEntryList, { borderTopColor: colors.border, borderTopWidth: 1, marginTop: 10 }]}>
               <Text style={[styles.hint, { color: colors.textSecondary, marginBottom: 6, marginTop: 2 }]}>Today's entries</Text>
-              {waterEntries.filter((w) => w.date === today).sort((a, b) => a.id.localeCompare(b.id)).map((w) => (
-                <View key={w.id}>
-                  {editingWaterId === w.id ? (
-                    <View style={styles.waterEntryRow}>
-                      <TextInput accessibilityLabel="Water amount" style={[styles.manualInput, { flex: 1, backgroundColor: colors.inputBg, color: colors.text, height: 38 }]} value={editWaterAmount} onChangeText={setEditWaterAmount} keyboardType="decimal-pad" autoFocus />
-                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.purple, height: 38, width: 38 }]} onPress={async () => {
-                        const amt = waterUnit === "gal" ? Math.round(parseFloat(editWaterAmount) * 3785.41) : Math.round(parseFloat(editWaterAmount));
-                        if (!isNaN(amt) && amt > 0) await updateWaterEntry(w.id, amt);
-                        setEditingWaterId(null);
-                      }} accessibilityLabel="Save water entry"><Feather name="check" size={16} color="#fff" /></TouchableOpacity>
-                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.sectionBg, height: 38, width: 38 }]} onPress={() => setEditingWaterId(null)}><Feather name="x" size={16} color={colors.textSecondary} /></TouchableOpacity>
-                    </View>
-                  ) : (
-                    <View style={styles.waterEntryRow}>
-                      <Feather name="clock" size={12} color={colors.placeholder} />
-                      <Text style={[styles.waterEntryTime, { color: colors.textSecondary }]}>{w.time ?? "—"}</Text>
-                      <Text style={[styles.waterEntryAmt, { color: colors.text }]}>{waterUnit === "gal" ? `${mlToGallons(w.amountMl)} gal` : `${w.amountMl} ml`}</Text>
-                      <TouchableOpacity accessibilityLabel={`Edit ${w.amountMl} ml entry`} hitSlop={10} onPress={() => { setEditingWaterId(w.id); setEditWaterAmount(waterUnit === "gal" ? mlToGallons(w.amountMl) : String(w.amountMl)); }}><Feather name="edit-2" size={14} color={colors.tint} /></TouchableOpacity>
-                      <TouchableOpacity onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); deleteWaterEntry(w.id); }}><Feather name="trash-2" size={14} color="#EF4444" /></TouchableOpacity>
-                    </View>
-                  )}
+              {waterEntries.filter((w) => w.date === today).sort((a, b) => (a.time ?? "").localeCompare(b.time ?? "")).map((w) => (
+                <View key={w.id} style={styles.waterEntryRow}>
+                  <Feather name="clock" size={12} color={colors.placeholder} />
+                  <Text style={[styles.waterEntryTime, { color: colors.textSecondary }]}>{clockTime(w.time)}</Text>
+                  <Text style={[styles.waterEntryAmt, { color: colors.text }]}>{waterUnit === "gal" ? `${mlToGallons(w.amountMl)} gal` : `${w.amountMl} ml`}</Text>
+                  <TouchableOpacity accessibilityLabel={`Edit ${w.amountMl} ml entry`} hitSlop={10} onPress={() => openWaterForm(w)}><Feather name="edit-2" size={14} color={colors.tint} /></TouchableOpacity>
+                  <TouchableOpacity accessibilityLabel={`Delete ${w.amountMl} ml entry`} hitSlop={10} onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); deleteWaterEntry(w.id); }}><Feather name="trash-2" size={14} color="#EF4444" /></TouchableOpacity>
                 </View>
               ))}
             </View>
           )}
-            <PrimaryButton label="Add water" colors={colors} onPress={() => setShowWaterModal(true)} />
+            <PrimaryButton label="Add water" colors={colors} onPress={() => openWaterForm()} />
           </View>}
 
           {/* SLEEP */}
@@ -682,20 +617,10 @@ export default function DiaryScreen() {
           {activeEntry === "exercise" && <View>
             <Hero value={`${totalExerciseMin} min`} caption={`${Math.round(exercisePct)}% of exercise goal`} colors={colors} />
             <GoalProgressBar pct={exercisePct} />
-            {todayExercise && totalExerciseMin > 0 && (
-              <View style={styles.exerciseGrid}>
-                {(todayExercise.running ?? 0) > 0 && <ExerciseTile icon="activity" label="Running" value={todayExercise.running} colors={colors} />}
-                {(todayExercise.walking ?? 0) > 0 && <ExerciseTile icon="navigation" label="Walking" value={todayExercise.walking} colors={colors} />}
-                {(todayExercise.strengthTraining ?? 0) > 0 && <ExerciseTile icon="zap" label="Strength" value={todayExercise.strengthTraining} colors={colors} />}
-                {(todayExercise.cardio ?? 0) > 0 && <ExerciseTile icon="heart" label="Cardio" value={todayExercise.cardio} colors={colors} />}
-                {(todayExercise.customActivities ?? []).map((a, i) => (
-                  <ExerciseTile key={i} icon="plus-circle" label={a.name} value={a.minutes} colors={colors} />
-                ))}
-              </View>
-            )}
+            <ExerciseList entries={exerciseEntries(todayExercise)} onEdit={setExerciseDraft} onDelete={(entry) => deleteExerciseEntry(today, entry.id)} />
             <GoalRow value={`${exerciseGoalMinutes} min`} colors={colors}
               onPress={() => { setExerciseGoalInput(String(exerciseGoalMinutes)); setShowExerciseGoalModal(true); }} />
-            <PrimaryButton label={totalExerciseMin > 0 ? "Edit exercise" : "Log exercise"} colors={colors} onPress={() => openExercise()} />
+            <PrimaryButton label="Add exercise" colors={colors} onPress={() => setExerciseDraft(newExerciseEntry())} />
           </View>}
 
           {/* BOWEL */}
@@ -774,20 +699,23 @@ export default function DiaryScreen() {
                   </View>
         </>}
 
-        {/* WATER MODAL */}
-        {showWaterModal && <>
-          <View style={[styles.manualRow, { marginBottom: 0 }]}>
-            <TextInput style={[styles.manualInput, { backgroundColor: colors.inputBg, color: colors.text }]} value={waterManual} onChangeText={setWaterManual} placeholder={`Amount in ${waterUnit}`} placeholderTextColor={colors.placeholder} keyboardType="decimal-pad" />
-            <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.purple }]} onPress={handleManualWater}>
-              <Feather name="plus" size={18} color="#fff" />
-            </TouchableOpacity>
+        {/* WATER FORM */}
+        {waterDraft && <>
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>Amount ({waterUnit})</Text>
+          <View style={styles.manualRow}>
+            <TextInput accessibilityLabel="Water amount" style={[styles.manualInput, { backgroundColor: colors.inputBg, color: colors.text }]} value={waterDraft.amount} onChangeText={(amount) => { setWaterDraft({ ...waterDraft, amount }); setWaterError(""); }} placeholder={`Amount in ${waterUnit}`} placeholderTextColor={colors.placeholder} keyboardType="decimal-pad" />
           </View>
-          <TextInput style={[styles.sleepNotesInput, { backgroundColor: colors.inputBg, color: colors.text, marginTop: 14 }]} value={waterNotes} onChangeText={setWaterNotes} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline numberOfLines={2} />
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginTop: 14 }]}>Time</Text>
+          <View style={styles.modalTimeRow}>
+            <SimpleTimeInput value={waterDraft.time} onChange={(time) => setWaterDraft((d) => d && { ...d, time })} colors={colors} />
+          </View>
+          <TextInput style={[styles.sleepNotesInput, { backgroundColor: colors.inputBg, color: colors.text, marginTop: 14 }]} value={waterDraft.notes} onChangeText={(notes) => setWaterDraft({ ...waterDraft, notes })} placeholder="Optional notes…" placeholderTextColor={colors.placeholder} multiline numberOfLines={2} />
+          {!!waterError && <Text accessibilityRole="alert" style={[styles.hint, { color: colors.destructive, marginTop: 8, marginBottom: 0 }]}>{waterError}</Text>}
           <View style={styles.modalButtons}>
-            <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => { setShowWaterModal(false); setWaterManual(""); setWaterNotes(""); setEditingWaterId(null); }}>
+            <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setWaterDraft(null)}>
               <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveWater}>
+            <TouchableOpacity testID="save-water" style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveWater}>
               <Text style={styles.saveText}>Save</Text>
             </TouchableOpacity>
           </View>
@@ -868,56 +796,9 @@ export default function DiaryScreen() {
           </View>
         </>}
 
-        {/* EXERCISE SHEET */}
-        {showExerciseSheet && <>
-                  <Text style={[styles.hint, { color: colors.textSecondary }]}>Enter duration in minutes for each activity</Text>
-                  <ActivityInput icon="activity" label="Running" value={exRunning} onChange={setExRunning} colors={colors} />
-                  <ActivityInput icon="navigation" label="Walking" value={exWalking} onChange={setExWalking} colors={colors} />
-                  <ActivityInput icon="zap" label="Strength Training" value={exStrength} onChange={setExStrength} colors={colors} />
-                  <ActivityInput icon="heart" label="Cardio" value={exCardio} onChange={setExCardio} colors={colors} />
-
-                  {/* Custom activities */}
-                  {customActivities.length > 0 && (
-                    <View style={{ marginTop: 4 }}>
-                      {customActivities.map((a, i) => (
-                        <View key={i} style={styles.activityRow}>
-                          <View style={[styles.activityIconBox, { backgroundColor: colors.sectionBg }]}>
-                            <Feather name="plus-circle" size={18} color={colors.goldText} />
-                          </View>
-                          <Text style={[styles.activityLabel, { color: colors.text }]}>{a.name}</Text>
-                          <TextInput accessibilityLabel={`${a.name} minutes`} value={a.minutes ? String(a.minutes) : ""} placeholder="0" placeholderTextColor={colors.placeholder} keyboardType="number-pad" maxLength={4}
-                            onChangeText={(v) => { const minutes = parseInt(v.replace(/[^0-9]/g, ""), 10) || 0; setCustomActivities((prev) => prev.map((item, j) => (j === i ? { ...item, minutes } : item))); }}
-                            style={[styles.activityInput, { backgroundColor: colors.inputBg, color: colors.text }]} />
-                          <Text style={[styles.activityUnit, { color: colors.textSecondary }]}>min</Text>
-                          <TouchableOpacity accessibilityLabel={`Remove ${a.name}`} style={styles.activityRemove} hitSlop={12} onPress={() => setCustomActivities((prev) => prev.filter((_, j) => j !== i))}>
-                            <Feather name="x" size={16} color="#EF4444" />
-                          </TouchableOpacity>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-
-                  {/* Add custom activity */}
-                  <View style={[styles.customActivitySection, { backgroundColor: colors.sectionBg, borderRadius: 12 }]}>
-                    <Text style={[styles.sectionLabel, { color: colors.textSecondary, marginBottom: 8 }]}>Add Custom Activity</Text>
-                    <TextInput style={[styles.customActivityInput, { backgroundColor: colors.background, color: colors.text }]} value={newActivityName} onChangeText={setNewActivityName} placeholder="e.g. Swimming, Cycling…" placeholderTextColor={colors.placeholder} />
-                    <View style={styles.customActivityRow}>
-                      <TextInput style={[styles.customActivityMins, { backgroundColor: colors.background, color: colors.text }]} value={newActivityMins} onChangeText={setNewActivityMins} placeholder="Min" placeholderTextColor={colors.placeholder} keyboardType="number-pad" />
-                      <TouchableOpacity style={[styles.manualAddBtn, { backgroundColor: colors.purple, height: 44, width: 44 }]} onPress={handleAddCustomActivity}>
-                        <Feather name="plus" size={18} color="#FFFFFF" />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  <View style={[styles.exTotalRow, { backgroundColor: colors.sectionBg, marginTop: 12 }]}>
-                    <Text style={[styles.exTotalLabel, { color: colors.textSecondary }]}>Total Active Time</Text>
-                    <Text style={[styles.exTotalValue, { color: colors.goldText }]}>{exTotalSheet} min</Text>
-                  </View>
-                  <View style={styles.modalButtons}>
-                    <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowExerciseSheet(false)}><Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text></TouchableOpacity>
-                    <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveExercise}><Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text></TouchableOpacity>
-                  </View>
-        </>}
+        {/* EXERCISE FORM */}
+        {exerciseDraft && <ExerciseForm entry={exerciseDraft} onCancel={() => setExerciseDraft(null)}
+          onSave={(entry) => { saveExerciseEntry(today, entry); setExerciseDraft(null); }} />}
 
         {/* EXERCISE GOAL MODAL */}
         {showExerciseGoalModal && <>
@@ -1065,28 +946,6 @@ function SleepStat({ label, value, colors, highlight }: { label: string; value: 
   );
 }
 
-function ExerciseTile({ icon, label, value, colors }: { icon: string; label: string; value: number; colors: any }) {
-  return (
-    <View style={[styles.exTile, { backgroundColor: colors.sectionBg }]}>
-      <Feather name={icon as any} size={18} color={colors.goldText} style={{ marginBottom: 4 }} />
-      <Text style={[styles.exTileValue, { color: colors.text }]}>{value} min</Text>
-      <Text style={[styles.exTileLabel, { color: colors.textSecondary }]} numberOfLines={1}>{label}</Text>
-    </View>
-  );
-}
-
-function ActivityInput({ icon, label, value, onChange, colors }: { icon: string; label: string; value: string; onChange: (v: string) => void; colors: any }) {
-  return (
-    <View style={styles.activityRow}>
-      <View style={[styles.activityIconBox, { backgroundColor: colors.sectionBg }]}><Feather name={icon as any} size={18} color={colors.goldText} /></View>
-      <Text style={[styles.activityLabel, { color: colors.text }]}>{label}</Text>
-      <TextInput value={value} onChangeText={onChange} keyboardType="number-pad" placeholder="0" placeholderTextColor={colors.placeholder} style={[styles.activityInput, { backgroundColor: colors.inputBg, color: colors.text }]} />
-      <Text style={[styles.activityUnit, { color: colors.textSecondary }]}>min</Text>
-      <View style={styles.activityRemove} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   mealTopRow: { flexDirection: "row", alignItems: "center", gap: 10 },
@@ -1164,23 +1023,6 @@ const styles = StyleSheet.create({
   sleepTotalBox: { flexDirection: "row", alignItems: "center", gap: 8, padding: 12, borderRadius: 10 },
   sleepTotalText: { fontSize: 16, fontWeight: "600" as const },
   sleepNotesInput: { borderRadius: 10, padding: 12, fontSize: 14, minHeight: 60, textAlignVertical: "top" },
-  exerciseGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6 },
-  exTile: { width: "48%", paddingVertical: 8, paddingHorizontal: 8, borderRadius: 10, alignItems: "center" },
-  exTileValue: { fontSize: 14, fontWeight: "700" as const, marginBottom: 1 },
-  exTileLabel: { fontSize: 10 },
-  activityRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
-  activityIconBox: { width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
-  activityLabel: { flex: 1, fontSize: 14, fontWeight: "500" as const },
-  activityInput: { width: 90, height: 48, borderRadius: 10, textAlign: "center", fontSize: 20, fontWeight: "600" as const },
-  activityRemove: { width: 16, alignItems: "center" },
-  activityUnit: { fontSize: 13, width: 30 },
-  customActivitySection: { padding: 12, marginTop: 8, marginBottom: 8 },
-  customActivityRow: { flexDirection: "row", gap: 8, alignItems: "center" },
-  customActivityInput: { height: 44, borderRadius: 12, paddingHorizontal: 12, fontSize: 14, marginBottom: 8 },
-  customActivityMins: { flex: 1, minWidth: 0, height: 44, borderRadius: 12, textAlign: "center", fontSize: 16, fontWeight: "600" as const },
-  exTotalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 12, borderRadius: 10 },
-  exTotalLabel: { fontSize: 14 },
-  exTotalValue: { fontSize: 18, fontWeight: "700" as const },
   waterEntryList: { paddingTop: 8 },
   waterEntryRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   waterEntryTime: { fontSize: 12, minWidth: 50 },

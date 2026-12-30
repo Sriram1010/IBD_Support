@@ -36,7 +36,17 @@ export interface CustomActivity {
   minutes: number;
 }
 
+export interface ExerciseEntry {
+  id: string;
+  /** HH:mm, or empty for records saved before times were kept. */
+  time: string;
+  activity: string;
+  minutes: number;
+}
+
+/** One day. The minute fields summarise `entries`. */
 export interface ExerciseLog {
+  entries?: ExerciseEntry[];
   id: string;
   date: string;
   running: number;
@@ -44,6 +54,18 @@ export interface ExerciseLog {
   strengthTraining: number;
   cardio: number;
   customActivities?: CustomActivity[];
+}
+
+const PRESET_FIELDS = [["Running", "running"], ["Walking", "walking"], ["Strength Training", "strengthTraining"], ["Cardio", "cardio"]] as const;
+
+/** The day's activities, including days saved as minute totals. */
+export function exerciseEntries(log?: ExerciseLog): ExerciseEntry[] {
+  if (!log) return [];
+  if (log.entries) return log.entries;
+  return [
+    ...PRESET_FIELDS.map(([activity, field]) => ({ activity: activity as string, minutes: log[field] })),
+    ...(log.customActivities ?? []).map((a) => ({ activity: a.name, minutes: a.minutes })),
+  ].filter((a) => a.minutes > 0).map((a, i) => ({ id: `${log.id}-${i}`, time: "", ...a }));
 }
 
 export interface BowelEntry {
@@ -187,10 +209,12 @@ interface AppContextType {
   deleteMeal: (id: string) => Promise<void>;
   addWaterEntry: (entry: Omit<WaterEntry, "id">) => Promise<void>;
   deleteWaterEntry: (id: string) => Promise<void>;
-  updateWaterEntry: (id: string, amountMl: number) => Promise<void>;
+  updateWaterEntry: (id: string, changes: Partial<WaterEntry>) => Promise<void>;
   addSleepLog: (log: Omit<SleepLog, "id">) => Promise<void>;
   updateSleepLog: (id: string, log: Partial<SleepLog>) => Promise<void>;
-  saveExerciseLog: (log: Omit<ExerciseLog, "id">) => Promise<void>;
+  /** Adds, or replaces the entry with the same id. */
+  saveExerciseEntry: (date: string, entry: ExerciseEntry) => Promise<void>;
+  deleteExerciseEntry: (date: string, id: string) => Promise<void>;
   /** Adds, or replaces the entry with the same id. */
   saveBowelEntry: (date: string, entry: BowelEntry) => Promise<void>;
   deleteBowelEntry: (date: string, id: string) => Promise<void>;
@@ -410,8 +434,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setWaterEntries((p) => { const u = p.filter((w) => w.id !== id); saveData(STORAGE_KEYS.WATER, u); return u; });
   }, []);
 
-  const updateWaterEntry = useCallback(async (id: string, amountMl: number) => {
-    setWaterEntries((p) => { const u = p.map((w) => w.id === id ? { ...w, amountMl } : w); saveData(STORAGE_KEYS.WATER, u); return u; });
+  const updateWaterEntry = useCallback(async (id: string, changes: Partial<WaterEntry>) => {
+    setWaterEntries((p) => { const u = p.map((w) => w.id === id ? { ...w, ...changes } : w); saveData(STORAGE_KEYS.WATER, u); return u; });
   }, []);
 
   const addSleepLog = useCallback(async (log: Omit<SleepLog, "id">) => {
@@ -427,14 +451,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSleepLogs((p) => { const u = p.map((s) => s.id === id ? { ...s, ...log } : s); saveData(STORAGE_KEYS.SLEEP, u); return u; });
   }, []);
 
-  const saveExerciseLog = useCallback(async (log: Omit<ExerciseLog, "id">) => {
-    const n: ExerciseLog = { ...log, id: generateId() };
+  const changeExerciseDay = useCallback((date: string, change: (list: ExerciseEntry[]) => ExerciseEntry[]) => {
     setExerciseLogs((p) => {
-      const idx = p.findIndex((e) => e.date === log.date);
-      const u = idx >= 0 ? p.map((e, i) => i === idx ? n : e) : [...p, n];
+      const old = p.find((e) => e.date === date);
+      const entries = change(exerciseEntries(old)).sort((a, b) => a.time.localeCompare(b.time));
+      const others = p.filter((e) => e.date !== date);
+      const log: ExerciseLog = { id: old?.id ?? generateId(), date, running: 0, walking: 0, strengthTraining: 0, cardio: 0, customActivities: [], entries };
+      entries.forEach((entry) => {
+        const preset = PRESET_FIELDS.find(([name]) => name === entry.activity);
+        if (preset) log[preset[1]] += entry.minutes;
+        else log.customActivities!.push({ name: entry.activity, minutes: entry.minutes });
+      });
+      const u = entries.length === 0 ? others : [...others, log];
       saveData(STORAGE_KEYS.EXERCISE, u); return u;
     });
   }, []);
+
+  const saveExerciseEntry = useCallback(async (date: string, entry: ExerciseEntry) => {
+    const saved = { ...entry, id: entry.id || generateId() };
+    changeExerciseDay(date, (list) => entry.id ? list.map((e) => (e.id === entry.id ? saved : e)) : [...list, saved]);
+  }, [changeExerciseDay]);
+
+  const deleteExerciseEntry = useCallback(async (date: string, id: string) => {
+    changeExerciseDay(date, (list) => list.filter((e) => e.id !== id));
+  }, [changeExerciseDay]);
 
   const changeBowelDay = useCallback((date: string, change: (list: BowelEntry[]) => BowelEntry[]) => {
     setBowelLogs((p) => {
@@ -669,7 +709,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addMeal, updateMeal, deleteMeal,
         addWaterEntry, deleteWaterEntry, updateWaterEntry,
         addSleepLog, updateSleepLog,
-        saveExerciseLog, saveBowelEntry, deleteBowelEntry,
+        saveExerciseEntry, deleteExerciseEntry, saveBowelEntry, deleteBowelEntry,
         saveWeightEntry, deleteWeightEntry,
         addFoodTrigger, updateFoodTrigger, deleteFoodTrigger,
         addMedication, updateMedication, deleteMedication,

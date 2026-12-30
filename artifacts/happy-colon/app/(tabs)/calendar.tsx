@@ -5,7 +5,7 @@ import {
   TextInput,
 } from "react-native";
 import { Feather } from "@expo/vector-icons";
-import Svg, { Polyline, Circle, Line, Text as SvgText } from "react-native-svg";
+import Svg, { Path, Circle, Line, Text as SvgText } from "react-native-svg";
 import * as ImagePicker from "expo-image-picker";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Colors from "@/constants/colors";
 import { FloatingCard, CardPhotos } from "@/components/FloatingCard";
 import { TriggerInsights } from "@/components/TriggerInsights";
+import { smoothPath } from "@/lib/smoothPath";
 import { DayTrend } from "@/components/DayTrend";
 import { BowelForm, BowelList, newBowelEntry } from "@/components/BowelEntries";
 import { useApp, BowelLog, BowelEntry, bowelEntries, MealEntry } from "@/context/AppContext";
@@ -100,7 +101,8 @@ export default function CalendarScreen() {
   const [viewMode, setViewMode] = useState<ViewMode>("daily");
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  // Outside Daily, nothing is selected until a date is tapped.
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showDaySheet, setShowDaySheet] = useState(false);
   const [sheetDate, setSheetDate] = useState(todayStr);
   const [bowelDraft, setBowelDraft] = useState<BowelEntry | null>(null);
@@ -109,6 +111,9 @@ export default function CalendarScreen() {
   const [viewerIndex, setViewerIndex] = useState(0);
   const [trendMetric, setTrendMetric] = useState<TrendMetric>("water");
   const trendPeriod: TrendPeriod = viewMode;
+  // The single day on show, or null when the whole week, month or year is.
+  const dayDate = viewMode === "daily" ? todayStr : selectedDate;
+  const logDate = dayDate ?? todayStr;
 
   const [activeEditSheet, setActiveEditSheet] = useState<"water" | "sleep" | "weight" | "meals" | null>(null);
   const [editWaterAmount, setEditWaterAmount] = useState("250");
@@ -132,13 +137,7 @@ export default function CalendarScreen() {
     addSleepLog, updateSleepLog,
     saveWeightEntry,
     addMeal, updateMeal, deleteMeal,
-    getTodayExercise,
   } = useApp();
-
-  const exercise = getTodayExercise(todayStr);
-  const exerciseMinutes = exercise
-    ? exercise.running + exercise.walking + exercise.strengthTraining + exercise.cardio + (exercise.customActivities ?? []).reduce((sum, a) => sum + a.minutes, 0)
-    : 0;
 
   const bowelMap = useMemo(() => {
     const map: Record<string, BowelLog> = {};
@@ -158,15 +157,15 @@ export default function CalendarScreen() {
     setShowDaySheet(true);
   };
 
-  const handleDayTap = (date: string) => { setSelectedDate(date); };
+  const handleDayTap = (date: string) => { setSelectedDate((current) => (current === date ? null : date)); };
 
   const openEditSheet = (type: "water" | "sleep" | "weight" | "meals") => {
     if (type === "sleep") {
-      const sl = sleepLogs.find((s) => s.date === selectedDate);
+      const sl = sleepLogs.find((s) => s.date === logDate);
       setEditSleepBed(sl?.bedtime ?? "22:00");
       setEditSleepWake(sl?.wakeTime ?? "07:00");
     } else if (type === "weight") {
-      const wt = weightMap[selectedDate];
+      const wt = weightMap[logDate];
       setEditWeightKg(wt ? wt.toFixed(1) : "");
     } else if (type === "water") {
       setEditWaterAmount("250");
@@ -183,10 +182,10 @@ export default function CalendarScreen() {
     const ml = parseFloat(editWaterAmount) || 0;
     if (ml <= 0) return;
     if (editingWaterId) {
-      await updateWaterEntry(editingWaterId, ml);
+      await updateWaterEntry(editingWaterId, { amountMl: ml });
       setEditingWaterId(null);
     } else {
-      await addWaterEntry({ date: selectedDate, amountMl: ml, time: new Date().toTimeString().slice(0, 5) });
+      await addWaterEntry({ date: logDate, amountMl: ml, time: new Date().toTimeString().slice(0, 5) });
     }
     setEditWaterAmount("250");
   };
@@ -198,11 +197,11 @@ export default function CalendarScreen() {
 
   const handleSaveSleep = async () => {
     if (!editSleepBed || !editSleepWake) return;
-    const existing = sleepLogs.find((s) => s.date === selectedDate);
+    const existing = sleepLogs.find((s) => s.date === logDate);
     if (existing) {
       await updateSleepLog(existing.id, { bedtime: editSleepBed, wakeTime: editSleepWake });
     } else {
-      await addSleepLog({ date: selectedDate, bedtime: editSleepBed, wakeTime: editSleepWake, notes: "" });
+      await addSleepLog({ date: logDate, bedtime: editSleepBed, wakeTime: editSleepWake, notes: "" });
     }
     setActiveEditSheet(null);
   };
@@ -210,7 +209,7 @@ export default function CalendarScreen() {
   const handleSaveWeight = async () => {
     const kg = parseFloat(editWeightKg);
     if (!kg || kg <= 0) return;
-    await saveWeightEntry({ date: selectedDate, weightKg: kg });
+    await saveWeightEntry({ date: logDate, weightKg: kg });
     setActiveEditSheet(null);
   };
 
@@ -219,7 +218,7 @@ export default function CalendarScreen() {
     if (editingMealId) {
       await updateMeal(editingMealId, { time: mealFormTime, foodDetails: mealFormFood, images: mealFormImages.length > 0 ? mealFormImages : undefined });
     } else {
-      await addMeal({ date: selectedDate, time: mealFormTime, foodDetails: mealFormFood, images: mealFormImages.length > 0 ? mealFormImages : undefined });
+      await addMeal({ date: logDate, time: mealFormTime, foodDetails: mealFormFood, images: mealFormImages.length > 0 ? mealFormImages : undefined });
     }
     setMealFormFood("");
     setMealFormTime("08:00");
@@ -267,40 +266,36 @@ export default function CalendarScreen() {
   const tabBarHeight = Platform.OS === "web" ? 60 : 50;
   const bottomPad = insets.bottom + tabBarHeight + 16;
 
-  const prevMonth = () => { if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); } else setViewMonth((m) => m - 1); };
-  const nextMonth = () => { if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); } else setViewMonth((m) => m + 1); };
+  const prevMonth = () => { setSelectedDate(null); if (viewMonth === 0) { setViewMonth(11); setViewYear((y) => y - 1); } else setViewMonth((m) => m - 1); };
+  const nextMonth = () => { setSelectedDate(null); if (viewMonth === 11) { setViewMonth(0); setViewYear((y) => y + 1); } else setViewMonth((m) => m + 1); };
 
-  const sheetLog = bowelMap[sheetDate];
-  const selectedMeals = meals.filter((m) => m.date === selectedDate);
-  const selectedWater = waterEntries.filter((w) => w.date === selectedDate).reduce((s, w) => s + w.amountMl, 0);
-  const selectedSleep = sleepLogs.find((s) => s.date === selectedDate);
-  const selectedBowel = bowelMap[selectedDate];
-  const selectedWeight = weightMap[selectedDate];
-  const selectedDayPhotos = bowelMap[selectedDate]?.photos ?? [];
+  const selectedMeals = meals.filter((m) => m.date === logDate);
+  const selectedWater = waterEntries.filter((w) => w.date === logDate).reduce((s, w) => s + w.amountMl, 0);
+  const selectedSleep = sleepLogs.find((s) => s.date === logDate);
+  const selectedBowel = bowelMap[logDate];
+  const selectedWeight = weightMap[logDate];
+  const selectedDayPhotos = bowelMap[logDate]?.photos ?? [];
 
-  const todaySleepLog = sleepLogs.find((entry) => entry.date === todayStr);
-  const todayWater = waterEntries.filter((w) => w.date === todayStr).sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
-  const todayBm = bowelEntries(bowelMap[todayStr]);
-  const waterTotal = todayWater.reduce((sum, w) => sum + w.amountMl, 0);
-  const totals = {
-    meals: String(meals.filter((m) => m.date === todayStr).length),
-    water: `${waterTotal} ml`,
-    sleep: todaySleepLog ? calcSleepHours(todaySleepLog.bedtime, todaySleepLog.wakeTime) : "Not logged",
-    sleepTimes: todaySleepLog ? `${todaySleepLog.bedtime} to ${todaySleepLog.wakeTime}` : "Sleep is logged once a day",
-    exercise: `${exerciseMinutes} min`,
-    bowel: String(todayBm.length),
-    weight: weightMap[todayStr] ? `${weightMap[todayStr].toFixed(1)} kg` : "Not logged",
-  };
+  const dayWater = waterEntries.filter((w) => w.date === logDate).sort((a, b) => (a.time ?? "").localeCompare(b.time ?? ""));
+  const daySleep = selectedSleep ? calcSleepHours(selectedSleep.bedtime, selectedSleep.wakeTime) : "Not logged";
+  const sleepTimes = selectedSleep ? `${selectedSleep.bedtime} to ${selectedSleep.wakeTime}` : "Sleep is logged once a day";
+  const dayWeight = selectedWeight ? `${selectedWeight.toFixed(1)} kg` : "Not logged";
 
-  // Running totals through today, for the entries that have a time.
+  // Running totals through the day, for the entries that have a time.
   const timed = trendMetric === "water"
-    ? todayWater.map((w) => ({ time: w.time, amount: w.amountMl, color: colors.teal }))
-    : todayBm.map((e) => ({ time: e.time, amount: 1, color: getStoolTypeColor(e.color) }));
+    ? dayWater.map((w) => ({ time: w.time, amount: w.amountMl, color: colors.teal }))
+    : bowelEntries(selectedBowel).map((e) => ({ time: e.time, amount: 1, color: getStoolTypeColor(e.color) }));
   const untimed = timed.filter((e) => !e.time).length;
   let running = 0;
   const dayPoints = timed.filter((e) => e.time).map((e) => ({ time: e.time!, total: (running += e.amount), color: e.color }));
 
-  const getTrendData = (): { label: string; value: number; pointColor: string }[] => {
+  // Days still to come, and days without a sleep or weight reading, are gaps rather than zeros.
+  const point = (label: string, future: boolean, value: number, pointColor: string): TrendPoint => {
+    const unread = value === 0 && (trendMetric === "sleep" || trendMetric === "weight");
+    return { label, value: future || unread ? null : value, pointColor };
+  };
+
+  const getTrendData = (): TrendPoint[] => {
     if (trendPeriod === "weekly") {
       const monday = getMondayOfWeek(todayStr);
       const days = Array.from({ length: 7 }, (_, i) => addDays(monday, i));
@@ -328,7 +323,7 @@ export default function CalendarScreen() {
             pointColor = getProgressColor(Math.max(0, 100 - diff * 200));
           } else { pointColor = value > 0 ? colors.tint : colors.placeholder; }
         }
-        return { label: MON_SUN_LABELS[i], value, pointColor };
+        return point(MON_SUN_LABELS[i], d > todayStr, value, pointColor);
       });
     } else if (trendPeriod === "monthly") {
       const { daysInMonth } = getMonthDays(viewYear, viewMonth);
@@ -347,13 +342,14 @@ export default function CalendarScreen() {
           pointColor = value > 0 ? getProgressColor(Math.min((value / sleepGoalHours) * 100, 100)) : "#9CA3AF";
         } else if (trendMetric === "stoolType") {
           const b = bowelMap[d];
-          value = b ? (b.color === "green" ? 1 : b.color === "yellow" ? 2 : 3) : 0;
+          value = bowelEntries(b).length;
           pointColor = getStoolTypeColor(b?.color);
         } else if (trendMetric === "weight") {
           value = weightMap[d] ?? 0;
           pointColor = value > 0 ? colors.tint : colors.placeholder;
         }
-        return { label: String(dayNum), value, pointColor };
+        const labelled = dayNum === 1 || dayNum % 5 === 0;
+        return point(labelled ? String(dayNum) : "", d > todayStr, value, pointColor);
       });
     } else {
       return Array.from({ length: 12 }, (_, m) => {
@@ -373,35 +369,38 @@ export default function CalendarScreen() {
           pointColor = value > 0 ? getProgressColor(Math.min((value / sleepGoalHours) * 100, 100)) : "#9CA3AF";
         } else if (trendMetric === "stoolType") {
           const monthBowels = bowelLogs.filter((b) => b.date.startsWith(monthStr));
-          if (monthBowels.length > 0) {
-            const avg = monthBowels.reduce((s, b) => s + (b.color === "green" ? 1 : b.color === "yellow" ? 2 : 3), 0) / monthBowels.length;
-            value = avg;
-            const avgColor: BowelColor = avg <= 1.5 ? "green" : avg <= 2.5 ? "yellow" : "red";
-            pointColor = getStoolTypeColor(avgColor);
-          }
+          value = monthBowels.reduce((s, b) => s + bowelEntries(b).length, 0);
+          // The month takes its most severe colour.
+          pointColor = getStoolTypeColor(monthBowels.some((b) => b.color === "red") ? "red" : monthBowels.some((b) => b.color === "yellow") ? "yellow" : "green");
         } else if (trendMetric === "weight") {
           const monthWeights = weightLogs.filter((w) => w.date.startsWith(monthStr));
           value = monthWeights.length > 0 ? monthWeights.reduce((s, w) => s + w.weightKg, 0) / monthWeights.length : 0;
           pointColor = value > 0 ? colors.tint : colors.placeholder;
         }
-        return { label: MONTHS_SHORT[m], value, pointColor };
+        return point(MONTHS_SHORT[m], monthStr > todayStr.slice(0, 7), value, pointColor);
       });
     }
   };
 
-  const trendData = useMemo(() => getTrendData(), [trendMetric, trendPeriod, waterEntries, sleepLogs, bowelLogs, weightLogs, viewYear, viewMonth, waterGoalMl, sleepGoalHours, weightGoalKg]);
+  const trendData = useMemo(() => getTrendData(), [trendMetric, trendPeriod, waterEntries, sleepLogs, bowelLogs, weightLogs, viewYear, viewMonth, waterGoalMl, sleepGoalHours, weightGoalKg, todayStr]);
 
   const metricColor = trendMetric === "water" ? colors.teal
     : trendMetric === "sleep" ? colors.goldText
     : trendMetric === "stoolType" ? colors.success
     : colors.tint;
 
-  const bmPerDay = trendMetric === "stoolType" && trendPeriod === "weekly";
-  const metricUnit = bmPerDay ? "movements per day"
-    : trendMetric === "water" ? "ml"
-    : trendMetric === "sleep" ? "hrs"
-    : trendMetric === "stoolType" ? "level"
-    : "kg";
+  const isCount = trendMetric === "stoolType" && trendPeriod !== "daily";
+  const average = trendPeriod === "yearly" ? ", daily average" : "";
+  const metricUnit = isCount ? ""
+    : trendMetric === "water" ? `ml${average}`
+    : trendMetric === "sleep" ? `hrs${average}`
+    : `kg${average}`;
+
+  const longDate = (date: string) => new Date(date + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const rangeLabel = dayDate ? (dayDate === todayStr ? "Today" : longDate(dayDate))
+    : viewMode === "weekly" ? "This week"
+    : viewMode === "monthly" ? `${MONTHS[viewMonth]} ${viewYear}`
+    : String(viewYear);
 
   const METRIC_LABELS: Record<TrendMetric, string> = {
     water: "Water",
@@ -420,7 +419,7 @@ export default function CalendarScreen() {
       <View style={[styles.viewTabsRow, { backgroundColor: colors.background }]}>
         <View style={[styles.viewTabs, { backgroundColor: colors.card, borderColor: colors.border }]}>
           {(["daily", "weekly", "monthly", "yearly"] as ViewMode[]).map((mode) => (
-            <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => { setViewMode(mode); if (mode === "daily") setSelectedDate(todayStr); }}>
+            <TouchableOpacity key={mode} style={[styles.viewTab, viewMode === mode && { backgroundColor: colors.headerBg }]} onPress={() => { setViewMode(mode); setSelectedDate(null); }}>
               <Text style={[styles.viewTabText, { color: viewMode === mode ? colors.headerText : colors.textSecondary }]}>{mode.charAt(0).toUpperCase() + mode.slice(1)}</Text>
             </TouchableOpacity>
           ))}
@@ -428,19 +427,6 @@ export default function CalendarScreen() {
       </View>
 
       <AutoHideScrollView contentContainerStyle={{ paddingBottom: bottomPad }}>
-        {viewMode === "daily" && (
-          <View style={[styles.calCard, { backgroundColor: colors.card }]}>
-            <Text style={[styles.monthLabel, { color: colors.text, marginBottom: 12 }]}>Today's totals</Text>
-            <View style={styles.totals}>
-              {([["Meals", totals.meals], ["Water", totals.water], ["Sleep", totals.sleep], ["Exercise", totals.exercise], ["Bowel", totals.bowel], ["Weight", totals.weight]] as const).map(([label, value]) => (
-                <View key={label} testID={`total-${label.toLowerCase()}`} style={[styles.total, { backgroundColor: colors.background }]}>
-                  <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{label}</Text>
-                  <Text style={[styles.totalValue, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>{value === "Not logged" ? "—" : value}</Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
         {viewMode === "monthly" && (
           <MonthlyView viewYear={viewYear} viewMonth={viewMonth} todayStr={todayStr} selectedDate={selectedDate} bowelMap={bowelMap} colors={colors} onPrev={prevMonth} onNext={nextMonth} onDayTap={handleDayTap} />
         )}
@@ -448,17 +434,25 @@ export default function CalendarScreen() {
           <WeeklyView todayStr={todayStr} selectedDate={selectedDate} bowelMap={bowelMap} colors={colors} onDayTap={handleDayTap} />
         )}
         {viewMode === "yearly" && (
-          <YearlyView year={viewYear} bowelMap={bowelMap} todayStr={todayStr} selectedDate={selectedDate} colors={colors} onYearChange={(y: number) => setViewYear(y)} onDayTap={handleDayTap} />
+          <YearlyView year={viewYear} bowelMap={bowelMap} todayStr={todayStr} selectedDate={selectedDate} colors={colors} onYearChange={(y: number) => { setSelectedDate(null); setViewYear(y); }} onDayTap={handleDayTap} />
         )}
 
-        <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.accent }]} onPress={() => openDaySheet(selectedDate)}>
+        <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.accent }, viewMode === "daily" && { marginTop: 12 }]} onPress={() => openDaySheet(logDate)}>
           <Feather name="plus" size={18} color={colors.onGold} />
-          <Text style={[styles.logEntryBtnText, { color: colors.onGold }]}>Log Entry for {selectedDate === todayStr ? "Today" : selectedDate.slice(5).replace("-", "/")}</Text>
+          <Text style={[styles.logEntryBtnText, { color: colors.onGold }]}>Log Entry for {logDate === todayStr ? "Today" : logDate.slice(5).replace("-", "/")}</Text>
         </TouchableOpacity>
 
         {/* WELLNESS TREND */}
         <View style={[styles.trendCard, { backgroundColor: colors.card, shadowColor: colors.shadow }]}>
-          <Text style={[styles.trendTitle, { color: colors.text }]}>Wellness Trend</Text>
+          <Text style={[styles.trendTitle, { color: colors.text, marginBottom: 4 }]}>Wellness Trend</Text>
+          <View style={styles.rangeRow}>
+            <Text testID="trend-range" style={[styles.dailySub, { color: colors.textSecondary }]}>{rangeLabel}</Text>
+            {viewMode !== "daily" && dayDate && (
+              <TouchableOpacity accessibilityRole="button" onPress={() => setSelectedDate(null)} style={[styles.chip, { backgroundColor: colors.sectionBg }]}>
+                <Text style={[styles.chipText, { color: colors.text }]}>Show whole {viewMode === "weekly" ? "week" : viewMode === "monthly" ? "month" : "year"}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
             <View style={styles.chipRow}>
               {(["water", "sleep", "stoolType", "weight"] as TrendMetric[]).map((m) => {
@@ -472,18 +466,18 @@ export default function CalendarScreen() {
               })}
             </View>
           </ScrollView>
-          {trendPeriod !== "daily" ? (
-            <LineChart data={trendData} color={metricColor} unit={metricUnit} colors={colors} counts={bmPerDay} scrollable={trendPeriod === "monthly"} />
+          {!dayDate ? (
+            <LineChart data={trendData} color={metricColor} unit={metricUnit} colors={colors} counts={isCount} />
           ) : trendMetric === "water" || trendMetric === "stoolType" ? (
             <>
               <DayTrend points={dayPoints} color={metricColor} unit={trendMetric === "water" ? "ml" : "Count"} colors={colors} />
-              {dayPoints.length === 0 && <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center" }]}>Nothing logged with a time today</Text>}
+              {dayPoints.length === 0 && <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center" }]}>Nothing logged with a time on this day</Text>}
               {untimed > 0 && <Text style={[styles.dailySub, { color: colors.textSecondary, textAlign: "center" }]}>{untimed} without a time, not shown</Text>}
             </>
           ) : (
             <View style={styles.daySingle}>
-              <Text style={[styles.daySingleValue, { color: colors.text }]}>{trendMetric === "sleep" ? totals.sleep : totals.weight}</Text>
-              <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{trendMetric === "sleep" ? totals.sleepTimes : "Weight is logged once a day"}</Text>
+              <Text style={[styles.daySingleValue, { color: colors.text }]}>{trendMetric === "sleep" ? daySleep : dayWeight}</Text>
+              <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{trendMetric === "sleep" ? sleepTimes : "Weight is logged once a day"}</Text>
             </View>
           )}
           {trendMetric === "stoolType" && (
@@ -495,11 +489,12 @@ export default function CalendarScreen() {
           )}
         </View>
 
+        {dayDate && <>
         {/* Stool Photos for selected day */}
         {selectedDayPhotos.length > 0 && (
           <View style={[styles.photoStrip, { backgroundColor: colors.card, shadowColor: colors.shadow }]}>
             <Text style={[styles.photoStripTitle, { color: colors.text }]}>
-              Stool Photos · {selectedDate === todayStr ? "Today" : selectedDate.slice(5).replace("-", "/")}
+              Stool Photos · {logDate === todayStr ? "Today" : logDate.slice(5).replace("-", "/")}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
               {selectedDayPhotos.map((uri, idx) => (
@@ -515,11 +510,11 @@ export default function CalendarScreen() {
         {/* DAILY LOG */}
         <View style={[styles.dailyLogCard, { backgroundColor: colors.card, shadowColor: colors.shadow }]}>
           <Text style={[styles.trendTitle, { color: colors.text }]}>
-            {selectedDate === todayStr ? "Today's Log" : new Date(selectedDate + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+            {logDate === todayStr ? "Today's Log" : new Date(logDate + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}
           </Text>
 
           {selectedBowel ? (
-            <TouchableOpacity style={[styles.dailyRow, { borderBottomColor: colors.border }]} onPress={() => openDaySheet(selectedDate)}>
+            <TouchableOpacity style={[styles.dailyRow, { borderBottomColor: colors.border }]} onPress={() => openDaySheet(logDate)}>
               <View style={[styles.bowelDot, { backgroundColor: bowelDotColor(selectedBowel.color) }]} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.dailyLabel, { color: colors.text }]}>BM — {selectedBowel.color === "green" ? "Normal" : selectedBowel.color === "yellow" ? "Moderate" : "Severe"}</Text>
@@ -529,7 +524,7 @@ export default function CalendarScreen() {
               <Feather name="chevron-right" size={15} color={colors.placeholder} />
             </TouchableOpacity>
           ) : (
-            <TouchableOpacity style={[styles.dailyRowEmpty, { borderColor: colors.border }]} onPress={() => openDaySheet(selectedDate)}>
+            <TouchableOpacity style={[styles.dailyRowEmpty, { borderColor: colors.border }]} onPress={() => openDaySheet(logDate)}>
               <Feather name="plus-circle" size={14} color={colors.placeholder} />
               <Text style={[styles.dailyEmptyText, { color: colors.placeholder }]}>Log bowel movement</Text>
             </TouchableOpacity>
@@ -591,6 +586,7 @@ export default function CalendarScreen() {
           )}
         </View>
         <TriggerInsights colors={colors} />
+        </>}
       </AutoHideScrollView>
 
       {/* DAY SHEET */}
@@ -623,21 +619,21 @@ export default function CalendarScreen() {
       <FloatingCard
         visible={activeEditSheet !== null}
         onClose={() => setActiveEditSheet(null)}
-        title={`${activeEditSheet === "water" ? "Water" : activeEditSheet === "sleep" ? "Sleep" : activeEditSheet === "weight" ? "Weight" : "Meals"} · ${new Date(selectedDate + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
+        title={`${activeEditSheet === "water" ? "Water" : activeEditSheet === "sleep" ? "Sleep" : activeEditSheet === "weight" ? "Weight" : "Meals"} · ${new Date(logDate + "T12:00").toLocaleDateString(undefined, { month: "short", day: "numeric" })}`}
         icon={activeEditSheet === "water" ? "droplet" : activeEditSheet === "sleep" ? "moon" : activeEditSheet === "weight" ? "trending-up" : "coffee"}
         tint={activeEditSheet === "water" ? "blue" : activeEditSheet === "sleep" ? "lilac" : activeEditSheet === "weight" ? "sage" : "yellow"}
       >
                   {/* WATER */}
                   {activeEditSheet === "water" && (
                     <View>
-                      {waterEntries.filter((w) => w.date === selectedDate).length > 0 && (
+                      {waterEntries.filter((w) => w.date === logDate).length > 0 && (
                         <View style={{ marginBottom: 16 }}>
                           <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginBottom: 8 }]}>LOGGED ENTRIES</Text>
-                          {waterEntries.filter((w) => w.date === selectedDate).map((w) => (
+                          {waterEntries.filter((w) => w.date === logDate).map((w) => (
                             <View key={w.id} style={[styles.dailyRow, { backgroundColor: editingWaterId === w.id ? "#1B8A7B22" : colors.sectionBg, marginBottom: 6, borderWidth: editingWaterId === w.id ? 1 : 0, borderColor: colors.teal }]}>
                               <Feather name="droplet" size={14} color={colors.teal} />
                               <Text style={[styles.dailyLabel, { color: colors.text, marginLeft: 8, flex: 1 }]}>{w.amountMl} ml{w.time ? `  ·  ${w.time}` : ""}</Text>
-                              {selectedDate === todayStr && (
+                              {logDate === todayStr && (
                                 <TouchableOpacity onPress={() => startEditWater(w.id, w.amountMl)} style={{ padding: 6 }}>
                                 <Feather name="edit-2" size={14} color={colors.tint} />
                               </TouchableOpacity>
@@ -648,7 +644,7 @@ export default function CalendarScreen() {
                             </View>
                           ))}
                           <Text style={[styles.dailySub, { color: colors.teal, textAlign: "right", marginBottom: 8 }]}>
-                            Total: {waterEntries.filter((w) => w.date === selectedDate).reduce((s, w) => s + w.amountMl, 0)} ml
+                            Total: {waterEntries.filter((w) => w.date === logDate).reduce((s, w) => s + w.amountMl, 0)} ml
                           </Text>
                         </View>
                       )}
@@ -745,13 +741,13 @@ export default function CalendarScreen() {
                   {/* MEALS */}
                   {activeEditSheet === "meals" && (
                     <View>
-                      {meals.filter((m) => m.date === selectedDate).length === 0 && !showMealAddForm && (
+                      {meals.filter((m) => m.date === logDate).length === 0 && !showMealAddForm && (
                         <View style={{ alignItems: "center", paddingVertical: 16 }}>
                           <Feather name="coffee" size={28} color={colors.placeholder} />
                           <Text style={[styles.dailySub, { color: colors.placeholder, marginTop: 8 }]}>No meals logged for this day</Text>
                         </View>
                       )}
-                      {meals.filter((m) => m.date === selectedDate).sort((a, b) => a.time.localeCompare(b.time)).map((meal) => (
+                      {meals.filter((m) => m.date === logDate).sort((a, b) => a.time.localeCompare(b.time)).map((meal) => (
                         <View key={meal.id} style={[styles.dailyRow, { backgroundColor: colors.sectionBg, marginBottom: 6, alignItems: "flex-start" }]}>
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.dailySub, { color: colors.textSecondary }]}>{meal.time}</Text>
@@ -849,20 +845,22 @@ function LegendDot({ color, label }: { color: string; label: string }) {
   );
 }
 
-function LineChart({ data, color, unit, colors, scrollable, counts }: { data: { label: string; value: number; pointColor: string }[]; color: string; unit: string; colors: any; scrollable?: boolean; counts?: boolean }) {
-  const PT_SPACING = 26;
+type TrendPoint = { label: string; value: number | null; pointColor: string };
+
+function LineChart({ data, color, unit, colors, counts }: { data: TrendPoint[]; color: string; unit: string; colors: any; counts?: boolean }) {
   const padL = 36; const padR = 16; const padT = 14; const padB = 28;
   const H = 130;
-  const plotW = scrollable ? Math.max((data.length - 1) * PT_SPACING, 252) : 252;
+  const plotW = 252;
+  const radius = data.length > 12 ? 2.5 : 4;
   const W = padL + plotW + padR;
   const plotH = H - padT - padB;
-  const maxVal = Math.max(...data.map((d) => d.value), 1);
+  const maxVal = Math.max(...data.map((d) => d.value ?? 0), 1);
   const pts = data.map((d, i) => ({
-    x: padL + (scrollable ? i * PT_SPACING : (i / Math.max(data.length - 1, 1)) * plotW),
-    y: padT + plotH - (d.value / maxVal) * plotH,
+    x: padL + (i / Math.max(data.length - 1, 1)) * plotW,
+    y: padT + plotH - ((d.value ?? 0) / maxVal) * plotH,
     label: d.label, value: d.value, pointColor: d.pointColor,
   }));
-  const polylinePoints = pts.map((p) => `${p.x},${p.y}`).join(" ");
+  const read = pts.filter((p) => p.value !== null);
   // Counts only have whole-number gridlines.
   const step = Math.ceil(maxVal / 4);
   const tickValues = counts
@@ -870,7 +868,7 @@ function LineChart({ data, color, unit, colors, scrollable, counts }: { data: { 
     : [0, maxVal / 2, maxVal];
   const yTicks = tickValues.map((v) => ({
     y: padT + plotH - (v / maxVal) * plotH,
-    label: counts ? String(v) : maxVal > 999 ? `${Math.round(v / 1000)}k` : v.toFixed(maxVal < 5 ? 1 : 0),
+    label: counts ? String(v) : maxVal > 999 ? (v === 0 ? "0" : `${+(v / 1000).toFixed(1)}k`) : v.toFixed(maxVal < 5 ? 1 : 0),
   }));
   const chartEl = (
     <Svg width={W} height={H}>
@@ -880,10 +878,10 @@ function LineChart({ data, color, unit, colors, scrollable, counts }: { data: { 
           <SvgText x={padL - 4} y={t.y + 4} fontSize={8} fill={colors.textSecondary ?? "#888"} textAnchor="end">{t.label}</SvgText>
         </React.Fragment>
       ))}
-      {pts.length > 1 && <Polyline points={polylinePoints} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />}
+      {read.length > 1 && <Path d={smoothPath(read)} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />}
       {pts.map((p, i) => (
         <React.Fragment key={i}>
-          <Circle cx={p.x} cy={p.y} r={4} fill={p.value > 0 ? p.pointColor : colors.border ?? "#E5E5E5"} />
+          {p.value !== null && <Circle cx={p.x} cy={p.y} r={radius} fill={p.value > 0 ? p.pointColor : colors.border ?? "#E5E5E5"} />}
           <SvgText x={p.x} y={H - 8} fontSize={8} fill={colors.textSecondary ?? "#888"} textAnchor="middle">{p.label}</SvgText>
         </React.Fragment>
       ))}
@@ -891,14 +889,8 @@ function LineChart({ data, color, unit, colors, scrollable, counts }: { data: { 
   );
   return (
     <View style={{ marginTop: 8 }}>
-      {scrollable ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={true} contentContainerStyle={{ paddingRight: 8 }}>
-          {chartEl}
-        </ScrollView>
-      ) : (
-        <View style={{ alignItems: "center" }}>{chartEl}</View>
-      )}
-      <Text style={{ fontSize: 10, color: colors.placeholder, marginTop: 4, textAlign: "center" }}>{unit}{scrollable ? "  ← scroll →" : ""}</Text>
+      <View style={{ alignItems: "center" }}>{chartEl}</View>
+      {!!unit && <Text style={{ fontSize: 10, color: colors.placeholder, marginTop: 4, textAlign: "center" }}>{unit}</Text>}
     </View>
   );
 }
@@ -1049,9 +1041,6 @@ const styles = StyleSheet.create({
   photoThumbWrap: { marginRight: 10, alignItems: "center" },
   photoThumb: { width: 70, height: 70, borderRadius: 12 },
   photoThumbDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
-  totals: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  total: { width: "31%", flexGrow: 1, borderRadius: 16, padding: 10 },
-  totalValue: { fontSize: 16, fontFamily: "BricolageGrotesque_700Bold", marginTop: 2 },
   daySingle: { alignItems: "center", paddingVertical: 28, gap: 4 },
   daySingleValue: { fontSize: 32, fontFamily: "BricolageGrotesque_700Bold" },
   trendCard: { marginHorizontal: 20, marginBottom: 12, borderRadius: 12, padding: 17 },
@@ -1062,6 +1051,7 @@ const styles = StyleSheet.create({
   periodRow: { flexDirection: "row", borderRadius: 10, padding: 4, marginBottom: 8 },
   periodBtn: { flex: 1, paddingVertical: 7, borderRadius: 8, alignItems: "center" },
   periodBtnText: { fontSize: 12, fontWeight: "600" as const },
+  rangeRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 30, marginBottom: 8 },
   legendRow: { flexDirection: "row", gap: 12, marginTop: 8, flexWrap: "wrap", justifyContent: "center" },
   dailyLogCard: { marginHorizontal: 20, marginBottom: 12, borderRadius: 12, padding: 17 },
   dailyRow: { flexDirection: "row", alignItems: "center", paddingVertical: 14, paddingHorizontal: 2, borderBottomWidth: StyleSheet.hairlineWidth },
