@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import type { AiMealAssistantResult, AiMealSuggestion } from "@workspace/api-client-react";
 
 import Colors from "@/constants/colors";
@@ -40,7 +41,7 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
   );
 
   return (
-    <View testID="assistant-result-card" style={[s.card, { backgroundColor: colors.card, borderColor: care ? colors.destructive : colors.border }]}>
+    <Animated.View entering={FadeInDown.duration(300)} testID="assistant-result-card" style={[s.card, { backgroundColor: colors.card, borderColor: care ? colors.destructive : colors.border }]}>
       <Text style={[s.headline, { color: care ? colors.destructive : colors.text }]}>{result.headline}</Text>
       <View style={s.tags}>
         <View style={[s.tag, { backgroundColor: (care ? colors.destructive : fitColor) + "22" }]}>
@@ -60,7 +61,7 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
       </View>
 
       {tab === "overview" && (
-        <View style={s.panel}>
+        <Animated.View entering={FadeIn.duration(200)} style={s.panel}>
           <Text style={[s.body, { color: colors.textSecondary }]}>{result.overview}</Text>
           {!!result.guidanceSummary && (
             <View style={[s.box, { backgroundColor: care ? colors.destructive + "18" : colors.inputBg }]}>
@@ -68,11 +69,11 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
             </View>
           )}
           {bullets("Keep an eye on", result.watchFor, colors.warning)}
-        </View>
+        </Animated.View>
       )}
 
       {tab === "why" && (
-        <View style={s.panel}>
+        <Animated.View entering={FadeIn.duration(200)} style={s.panel}>
           {result.evidence?.map((ev, i) => (
             <View key={i} style={s.evidence}>
               <Feather name={ev.signal === "support" ? "check-circle" : ev.signal === "caution" ? "alert-triangle" : "info"} size={16} color={ev.signal === "support" ? colors.success : ev.signal === "caution" ? colors.warning : colors.textSecondary} />
@@ -86,11 +87,11 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
           <Text style={[s.meta, { color: colors.textSecondary }]}>
             Based on {result.contextUsed?.safeFoods || 0} safe foods, {result.contextUsed?.triggerFoods || 0} triggers, {result.contextUsed?.symptomCheckIns || 0} check-ins and {result.contextUsed?.learningEvents || 0} outcomes.
           </Text>
-        </View>
+        </Animated.View>
       )}
 
       {tab === "ideas" && (
-        <View style={s.panel}>
+        <Animated.View entering={FadeIn.duration(200)} style={s.panel}>
           {bullets("What could help", result.swaps, colors.success)}
           {result.suggestions?.map((idea, i) => (
             <View key={i} style={[s.idea, { borderColor: colors.border }]}>
@@ -112,7 +113,7 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
             </View>
           ))}
           {!result.suggestions?.length && !result.swaps?.length && <Text style={[s.body, { color: colors.textSecondary }]}>No meal ideas for this answer.</Text>}
-        </View>
+        </Animated.View>
       )}
 
       {!care && (
@@ -142,7 +143,7 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
         </View>
       )}
       <Text style={[s.meta, { color: colors.textSecondary }]}>{result.disclaimer} Not medical advice.</Text>
-    </View>
+    </Animated.View>
   );
 }
 

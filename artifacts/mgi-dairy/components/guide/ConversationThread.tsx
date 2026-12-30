@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Feather } from "@expo/vector-icons";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import type { AiMealAssistantResult } from "@workspace/api-client-react";
 
 import Colors from "@/constants/colors";
@@ -63,7 +64,7 @@ export function ConversationThread({ conversationId, colors, renderResult, onLat
           const failed = m.status === "FAILED" || stale;
           const req = m.metadata?.request;
           return (
-            <View testID={`thread-message-${m.id}`} key={m.id} style={st.userCol} onLayout={m.id === latestQuestionId ? (e) => onLatestQuestion(e.nativeEvent.layout.y) : undefined}>
+            <Animated.View entering={FadeInDown.duration(240)} testID={`thread-message-${m.id}`} key={m.id} style={st.userCol} onLayout={m.id === latestQuestionId ? (e) => onLatestQuestion(e.nativeEvent.layout.y) : undefined}>
               <View style={[st.userBubble, { backgroundColor: failed ? colors.destructive + "12" : colors.leafLight, borderColor: failed ? colors.destructive + "50" : "transparent" }]}>
                 {req?.imageAttached && <View style={st.photoTag}><Feather name="image" size={12} color={colors.teal} /><Text style={[st.photoTagText, { color: colors.teal }]}>Photo not saved</Text></View>}
                 <Text style={[st.userText, { color: colors.text }]}>{m.content || req?.prompt || (req?.imageAttached ? "Photo check" : "Question")}</Text>
@@ -77,7 +78,7 @@ export function ConversationThread({ conversationId, colors, renderResult, onLat
                   </TouchableOpacity>
                 </View>
               )}
-            </View>
+            </Animated.View>
           );
         }
         const r = m.metadata?.result;

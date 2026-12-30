@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, usePathname, useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import * as Crypto from "expo-crypto";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useAuth } from "@clerk/expo";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -18,17 +19,15 @@ import { ConversationThread } from "@/components/guide/ConversationThread";
 import { HistoryConsentSheet } from "@/components/guide/HistoryConsentSheet";
 import { ResultCard, type Outcome } from "@/components/guide/ResultCard";
 import { ReactionCard } from "@/components/guide/ReactionCard";
+import { ActionGrid } from "@/components/guide/ActionGrid";
 import { AiConversationMessage, CONVERSATIONS_ROOT, apiErrorData, errorMessage, useConversationThread } from "@/hooks/useConversations";
 
 import { useApp as useAppContext } from "@/context/AppContext";
 import Colors from "@/constants/colors";
 import { AutoHideScrollView } from "@/components/AutoHideScrollView";
-import { HealthSummary, PhotoActionCards } from "@/components/AssistantParts";
+import { HealthSummary } from "@/components/AssistantParts";
 import { useDateString } from "@/hooks/useDateString";
 
-const foodImg0 = require("@/assets/images/food-action-0.jpg");
-const foodImg1 = require("@/assets/images/food-action-1.jpg");
-const foodImg2 = require("@/assets/images/food-action-2.jpg");
 import { ProfileSettingsButton } from "@/components/ProfileSettingsButton";
 import {
   useCreateAiMealAssistant,
@@ -107,6 +106,7 @@ export default function AiMealsScreen() {
   // One-off jumps so a new answer or form opens at its start rather than its end.
   const showAnswerRef = useRef(false);
   const showReactionRef = useRef(false);
+  const showOptionsRef = useRef(false);
   const jumpTo = (ref: React.MutableRefObject<boolean>, y: number) => {
     if (!ref.current) return;
     ref.current = false;
@@ -599,15 +599,9 @@ export default function AiMealsScreen() {
           <View style={styles.stageContainer}>
             {!inChat && (
               <>
-                <HealthSummary colors={colors} severities={severities} sentence={summarySentence} onOpenDiary={() => router.push("/diary")} />
-                <PhotoActionCards
-                  colors={colors}
-                  actions={[
-                    { key: "check", title: "Check food", caption: "Photo or name", icon: "camera", image: foodImg0, selected: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
-                    { key: "recent", title: "Recent logs", caption: "Your history", icon: "calendar", image: foodImg1, onPress: () => router.push("/calendar") },
-                    { key: "reaction", title: "Log reaction", caption: "How it sat", icon: "activity", image: foodImg2, selected: isReaction, onPress: openReaction },
-                  ]}
-                />
+                <Animated.View entering={FadeInDown.duration(280)}>
+                  <HealthSummary colors={colors} severities={severities} sentence={summarySentence} onOpenDiary={() => router.push("/diary")} />
+                </Animated.View>
               </>
             )}
             {inChat && activeConversationId && (
@@ -615,17 +609,54 @@ export default function AiMealsScreen() {
             )}
             {result && !answerInThread && renderResult(result)}
             {sending && !sending.messageId && (
-              <View style={[styles.userBubble, { backgroundColor: colors.leafLight }]}>
+              <Animated.View entering={FadeInDown.duration(240)} style={[styles.userBubble, { backgroundColor: colors.leafLight }]}>
                 <Text style={[styles.bubbleText, { color: colors.text }]}>{sending.prompt || "Photo check"}</Text>
-              </View>
+              </Animated.View>
             )}
             {createAssistant.isPending && (
-              <View style={styles.thinking}><ActivityIndicator size="small" color={colors.leaf} /><Text style={[styles.thinkingText, { color: colors.textSecondary }]}>Looking at your food and history…</Text></View>
+              <Animated.View entering={FadeIn.duration(220)} style={styles.thinking}><ActivityIndicator size="small" color={colors.leaf} /><Text style={[styles.thinkingText, { color: colors.textSecondary }]}>Looking at your food and history…</Text></Animated.View>
             )}
+            <Animated.View entering={FadeInDown.delay(60).duration(280)}>
+              <ActionGrid
+                colors={colors}
+                actions={[
+                  { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: () => { selectCheck(); pickImage(false); } },
+                  { key: "reaction", label: "Log reaction", icon: "activity", active: isReaction, onPress: openReaction },
+                  { key: "ideas", label: "Recipe ideas", icon: "coffee", active: false, onPress: () => { selectAsk(); if (!prompt.trim()) setPrompt("Suggest gentle recipe ideas for me"); } },
+                  { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { if (isReaction) selectAsk(); showOptionsRef.current = !showContext; followRef.current = false; setShowContext((v) => !v); } },
+                ]}
+              />
+            </Animated.View>
+                  {showContext && (
+                  <Animated.View entering={FadeInDown.duration(240)} onLayout={(e) => jumpTo(showOptionsRef, e.nativeEvent.layout.y - 150)} style={[styles.contextPanel, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
+                    <View style={styles.contextHeading}><Feather name="sliders" size={16} color={colors.teal} /><Text style={[styles.contextHeadingText, { color: colors.text }]}>Make it yours</Text></View>
+                    <Text style={[styles.fieldCaption, { color: colors.textSecondary }]}>HOW IS YOUR GUT TODAY?</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                      {(["unknown", "steady", "recovering", "sensitive", "flare"] as AiMealAssistantInputGutState[]).map((st) => (
+                        <TouchableOpacity key={st} onPress={() => setGutState(st)} style={[styles.gutStateChip, { backgroundColor: gutState === st ? colors.tealLight : colors.card, borderColor: gutState === st ? colors.teal : colors.border }]}>
+                          <Text style={[styles.gutStateText, { color: gutState === st ? colors.teal : colors.textSecondary }]}>{st === "unknown" ? "Not sure" : st.charAt(0).toUpperCase() + st.slice(1)}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                    <Text style={[styles.fieldCaption, { color: colors.textSecondary, marginTop: 18 }]}>MEAL TYPE</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
+                      {(["any", "breakfast", "lunch", "dinner", "snack"] as AiMealAssistantInputMealType[]).map((mt) => (
+                        <TouchableOpacity key={mt} onPress={() => setMealType(mt)} style={[styles.chip, { backgroundColor: mealType === mt ? colors.purple : colors.card, borderColor: mealType === mt ? colors.purple : colors.border }]}>
+                          <Text style={[styles.chipText, { color: mealType === mt ? colors.background : colors.textSecondary }]}>{mt === "any" ? "Any time" : mt.charAt(0).toUpperCase() + mt.slice(1)}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                    <TextInput style={[styles.compactInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border, marginTop: 18 }]} placeholder="Dietary preferences (optional)" placeholderTextColor={colors.placeholder} value={preferences} onChangeText={setPreferences} />
+                    <View style={[styles.connectionNote, { borderTopColor: colors.border }]}>
+                      <Feather name="lock" size={13} color={colors.teal} />
+                      <Text style={[styles.connectionNoteText, { color: colors.textSecondary }]}>Using {foodTriggers.filter(f => f.category === "safe").length} safe foods · {foodTriggers.filter(f => f.category === "trigger" || f.category === "flareup").length} triggers · {Math.min(symptomLogs.length, 5)} check-ins · {Math.min(aiLearningEvents.length, 10)} outcomes</Text>
+                    </View>
+                  </Animated.View>
+                  )}
             {isReaction && (
-              <View onLayout={(e) => jumpTo(showReactionRef, e.nativeEvent.layout.y + 8)}>
+              <Animated.View entering={FadeInDown.duration(260)} onLayout={(e) => jumpTo(showReactionRef, e.nativeEvent.layout.y + 8)}>
                 <ReactionCard colors={colors} />
-              </View>
+              </Animated.View>
             )}
             {!isSignedIn && !isReaction && (
               <View style={[styles.inlineNotice, { backgroundColor: colors.leafLight }]}>
@@ -649,49 +680,10 @@ export default function AiMealsScreen() {
                 <TouchableOpacity testID="assistant-remove-photo" accessibilityLabel="Remove photo" style={[styles.removeImageBtn, { backgroundColor: colors.destructive }]} onPress={() => { setImageUri(null); setImageBase64(null); setImageMime(null); }}><Feather name="x" size={19} color={colors.background} /></TouchableOpacity>
               </View>
             )}
-                  {showContext && (
-                  <View style={[styles.contextPanel, { backgroundColor: colors.surfaceElevated, borderColor: colors.borderLight }]}>
-                    <View style={styles.contextHeading}><Feather name="sliders" size={16} color={colors.teal} /><Text style={[styles.contextHeadingText, { color: colors.text }]}>Make it yours</Text></View>
-                    <Text style={[styles.fieldCaption, { color: colors.textSecondary }]}>HOW IS YOUR GUT TODAY?</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
-                      {(["unknown", "steady", "recovering", "sensitive", "flare"] as AiMealAssistantInputGutState[]).map((st) => (
-                        <TouchableOpacity key={st} onPress={() => setGutState(st)} style={[styles.gutStateChip, { backgroundColor: gutState === st ? colors.tealLight : colors.card, borderColor: gutState === st ? colors.teal : colors.border }]}>
-                          <Text style={[styles.gutStateText, { color: gutState === st ? colors.teal : colors.textSecondary }]}>{st === "unknown" ? "Not sure" : st.charAt(0).toUpperCase() + st.slice(1)}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                    <Text style={[styles.fieldCaption, { color: colors.textSecondary, marginTop: 18 }]}>MEAL TYPE</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsScroll}>
-                      {(["any", "breakfast", "lunch", "dinner", "snack"] as AiMealAssistantInputMealType[]).map((mt) => (
-                        <TouchableOpacity key={mt} onPress={() => setMealType(mt)} style={[styles.chip, { backgroundColor: mealType === mt ? colors.purple : colors.card, borderColor: mealType === mt ? colors.purple : colors.border }]}>
-                          <Text style={[styles.chipText, { color: mealType === mt ? colors.background : colors.textSecondary }]}>{mt === "any" ? "Any time" : mt.charAt(0).toUpperCase() + mt.slice(1)}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                    <TextInput style={[styles.compactInput, { backgroundColor: colors.card, color: colors.text, borderColor: colors.border, marginTop: 18 }]} placeholder="Dietary preferences (optional)" placeholderTextColor={colors.placeholder} value={preferences} onChangeText={setPreferences} />
-                    <View style={[styles.connectionNote, { borderTopColor: colors.border }]}>
-                      <Feather name="lock" size={13} color={colors.teal} />
-                      <Text style={[styles.connectionNoteText, { color: colors.textSecondary }]}>Using {foodTriggers.filter(f => f.category === "safe").length} safe foods · {foodTriggers.filter(f => f.category === "trigger" || f.category === "flareup").length} triggers · {Math.min(symptomLogs.length, 5)} check-ins · {Math.min(aiLearningEvents.length, 10)} outcomes</Text>
-                    </View>
-                  </View>
-                  )}
           </View>
         </AutoHideScrollView>
 
         <View style={[styles.dock, { backgroundColor: colors.background, paddingBottom: isGuideTab ? 8 : bottomPad }]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dockChips}>
-            {([
-              { key: "check", label: "Check food", icon: "camera", active: shortcut === "check", onPress: selectCheck },
-              { key: "reaction", label: "Log reactions", icon: "activity", active: isReaction, onPress: openReaction },
-              { key: "ideas", label: "Recipe ideas", icon: "coffee", active: false, onPress: () => { selectAsk(); if (!prompt.trim()) setPrompt("Suggest gentle recipe ideas for me"); } },
-              { key: "context", label: gutState === "unknown" ? "Gut and meal options" : `Gut: ${gutState}`, icon: "sliders", active: showContext, onPress: () => { if (isReaction) selectAsk(); setShowContext((v) => !v); followRef.current = true; setTimeout(followLatest, 80); } },
-            ] as const).map((c) => (
-              <TouchableOpacity key={c.key} testID={`assistant-chip-${c.key}`} accessibilityRole="button" accessibilityState={{ selected: c.active }} onPress={c.onPress} style={[styles.dockChip, { backgroundColor: c.active ? colors.leafLight : colors.card, borderColor: c.active ? colors.leaf : colors.border }]}>
-                <Feather name={c.icon} size={13} color={c.active ? colors.leaf : colors.textSecondary} />
-                <Text style={[styles.dockChipText, { color: c.active ? colors.leaf : colors.text }]}>{c.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
           {(
             <View style={[styles.dockComposer, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <TouchableOpacity testID="assistant-pick-image" accessibilityLabel="Choose food photo" onPress={() => pickImage(false)} style={styles.dockTool}>
@@ -765,9 +757,6 @@ const styles = StyleSheet.create({
   thinking: { flexDirection: "row", alignItems: "center", gap: 9 },
   thinkingText: { fontSize: 12.5 },
   dock: { paddingHorizontal: 14, paddingTop: 8, gap: 8 },
-  dockChips: { gap: 7, paddingHorizontal: 2 },
-  dockChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: 17, borderWidth: 1 },
-  dockChipText: { fontSize: 12, fontWeight: "700" as const },
   dockComposer: { flexDirection: "row", alignItems: "flex-end", borderWidth: 1, borderRadius: 24, paddingLeft: 6, paddingRight: 5, paddingVertical: 5, gap: 2 },
   dockTool: { width: 38, height: 44, alignItems: "center", justifyContent: "center" },
   dockInput: { flex: 1, fontSize: 15, minHeight: 44, maxHeight: 110, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 6 },
