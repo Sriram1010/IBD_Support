@@ -287,20 +287,20 @@ export default function FoodScreen() {
           </View>
           <View style={styles.headerButtons}>
             <TouchableOpacity
-              style={[styles.headerReorderBtn, { backgroundColor: isReordering ? colors.gold : colors.surfaceElevated }]}
+              style={[styles.headerReorderBtn, { backgroundColor: isReordering ? colors.purple : colors.surfaceElevated }]}
               onPress={() => { setIsReordering((v) => !v); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}
             >
-              <Feather name={isReordering ? "check" : "menu"} size={16} color={isReordering ? colors.onGold : colors.text} />
-              <Text style={[styles.headerReorderText, { color: isReordering ? colors.onGold : colors.text }]}>{isReordering ? "Done" : "Reorder"}</Text>
+              <Feather name={isReordering ? "check" : "menu"} size={16} color={isReordering ? "#FFFFFF" : colors.text} />
+              <Text style={[styles.headerReorderText, { color: isReordering ? "#FFFFFF" : colors.text }]}>{isReordering ? "Done" : "Reorder"}</Text>
             </TouchableOpacity>
             <TouchableOpacity
               testID="add-food-card-button"
               accessibilityRole="button"
               accessibilityLabel="Add a new food card"
-              style={[styles.headerAddBtn, { backgroundColor: colors.gold }]}
+              style={[styles.headerAddBtn, { backgroundColor: colors.purple }]}
               onPress={openAddCategory}
             >
-              <Feather name="plus" size={18} color={colors.onGold} />
+              <Feather name="plus" size={18} color="#FFFFFF" />
             </TouchableOpacity>
             <ProfileSettingsButton color={colors.headerText} />
           </View>
@@ -565,7 +565,7 @@ export default function FoodScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 22, paddingBottom: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  headerTitle: { fontSize: 23, fontWeight: "700" as const, letterSpacing: -0.6 },
+  headerTitle: { fontSize: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerSub: { fontSize: 12, marginTop: 3 },
   headerButtons: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
   headerReorderBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
@@ -603,7 +603,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   bottomSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20 },
   sheetHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
-  sheetTitle: { fontSize: 20, fontWeight: "700" as const, marginBottom: 16 },
+  sheetTitle: { fontSize: 20, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 16 },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.5, marginBottom: 8 },
   categoryRow: { flexDirection: "row", gap: 8, flexWrap: "wrap", marginBottom: 4 },
   categoryChip: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10 },
@@ -616,6 +616,6 @@ const styles = StyleSheet.create({
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },
   cancelBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },
-  saveBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
+  saveBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
 });

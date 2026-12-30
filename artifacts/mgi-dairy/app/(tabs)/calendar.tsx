@@ -449,9 +449,9 @@ export default function CalendarScreen() {
           <YearlyView year={viewYear} bowelMap={bowelMap} todayStr={todayStr} selectedDate={selectedDate} colors={colors} onYearChange={(y: number) => setViewYear(y)} onDayTap={handleDayTap} />
         )}
 
-        <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.leaf }]} onPress={() => openDaySheet(selectedDate)}>
-          <Feather name="plus" size={18} color="#fff" />
-          <Text style={styles.logEntryBtnText}>Log Entry for {selectedDate === todayStr ? "Today" : selectedDate.slice(5).replace("-", "/")}</Text>
+        <TouchableOpacity style={[styles.logEntryBtn, { backgroundColor: colors.accent }]} onPress={() => openDaySheet(selectedDate)}>
+          <Feather name="plus" size={18} color={colors.onGold} />
+          <Text style={[styles.logEntryBtnText, { color: colors.onGold }]}>Log Entry for {selectedDate === todayStr ? "Today" : selectedDate.slice(5).replace("-", "/")}</Text>
         </TouchableOpacity>
 
         {/* WELLNESS TREND */}
@@ -666,8 +666,8 @@ export default function CalendarScreen() {
                         <View style={{ marginBottom: 16 }}>
                           <Text style={[styles.fieldLabel, { color: colors.textSecondary, marginBottom: 8 }]}>LOGGED ENTRIES</Text>
                           {waterEntries.filter((w) => w.date === selectedDate).map((w) => (
-                            <View key={w.id} style={[styles.dailyRow, { backgroundColor: editingWaterId === w.id ? "#1B8A7B22" : colors.sectionBg, marginBottom: 6, borderWidth: editingWaterId === w.id ? 1 : 0, borderColor: "#1B8A7B" }]}>
-                              <Feather name="droplet" size={14} color="#1B8A7B" />
+                            <View key={w.id} style={[styles.dailyRow, { backgroundColor: editingWaterId === w.id ? "#1B8A7B22" : colors.sectionBg, marginBottom: 6, borderWidth: editingWaterId === w.id ? 1 : 0, borderColor: colors.teal }]}>
+                              <Feather name="droplet" size={14} color={colors.teal} />
                               <Text style={[styles.dailyLabel, { color: colors.text, marginLeft: 8, flex: 1 }]}>{w.amountMl} ml{w.time ? `  ·  ${w.time}` : ""}</Text>
                               <TouchableOpacity onPress={() => startEditWater(w.id, w.amountMl)} style={{ padding: 6 }}>
                                 <Feather name="edit-2" size={14} color={colors.tint} />
@@ -688,14 +688,14 @@ export default function CalendarScreen() {
                           <Feather name="minus" size={18} color={colors.text} />
                         </TouchableOpacity>
                         <TextInput style={[styles.countInput, { color: colors.text }]} value={editWaterAmount} onChangeText={setEditWaterAmount} keyboardType="numeric" maxLength={5} />
-                        <TouchableOpacity style={[styles.countBtn, { backgroundColor: "#1B8A7B" }]} onPress={() => setEditWaterAmount((v) => String((parseFloat(v) || 0) + 50))}>
+                        <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.teal }]} onPress={() => setEditWaterAmount((v) => String((parseFloat(v) || 0) + 50))}>
                           <Feather name="plus" size={18} color="#fff" />
                         </TouchableOpacity>
                         <Text style={[styles.countLabel, { color: colors.textSecondary }]}>ml</Text>
                       </View>
                       <View style={{ flexDirection: "row", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
                         {[150, 200, 250, 350, 500].map((ml) => (
-                          <TouchableOpacity key={ml} onPress={() => setEditWaterAmount(String(ml))} style={[styles.chip, { backgroundColor: editWaterAmount === String(ml) ? "#1B8A7B" : colors.sectionBg }]}>
+                          <TouchableOpacity key={ml} onPress={() => setEditWaterAmount(String(ml))} style={[styles.chip, { backgroundColor: editWaterAmount === String(ml) ? colors.teal : colors.sectionBg }]}>
                             <Text style={[styles.chipText, { color: editWaterAmount === String(ml) ? "#fff" : colors.textSecondary }]}>{ml} ml</Text>
                           </TouchableOpacity>
                         ))}
@@ -706,7 +706,7 @@ export default function CalendarScreen() {
                             <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel Edit</Text>
                           </TouchableOpacity>
                         )}
-                        <TouchableOpacity style={[styles.saveBtn, { backgroundColor: "#1B8A7B", flex: 1 }]} onPress={handleAddWater}>
+                        <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.teal, flex: 1 }]} onPress={handleAddWater}>
                           <Text style={styles.saveText}>{editingWaterId ? "Update Entry" : "Add Entry"}</Text>
                         </TouchableOpacity>
                       </View>
@@ -729,7 +729,7 @@ export default function CalendarScreen() {
                       </View>
                       <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>BEDTIME</Text>
                       <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 12 }}>
-                        <Feather name="moon" size={16} color="#C4881A" style={{ marginRight: 10 }} />
+                        <Feather name="moon" size={16} color={colors.goldText} style={{ marginRight: 10 }} />
                         {calSleepFmt === "12h"
                           ? <SimpleTimeInput value={editSleepBed} onChange={setEditSleepBed} colors={colors} />
                           : <CalSimple24hInput value={editSleepBed} onChange={setEditSleepBed} colors={colors} />}
@@ -746,7 +746,7 @@ export default function CalendarScreen() {
                           Duration: {calcSleepHours(editSleepBed, editSleepWake)}
                         </Text>
                       )}
-                      <TouchableOpacity style={[styles.saveBtn, { backgroundColor: "#C4881A" }]} onPress={handleSaveSleep}>
+                      <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveSleep}>
                         <Text style={styles.saveText}>Save Sleep</Text>
                       </TouchableOpacity>
                     </View>
@@ -761,12 +761,12 @@ export default function CalendarScreen() {
                           <Feather name="minus" size={18} color={colors.text} />
                         </TouchableOpacity>
                         <TextInput style={[styles.countInput, { color: colors.text }]} value={editWeightKg} onChangeText={setEditWeightKg} keyboardType="decimal-pad" maxLength={6} placeholder="70.0" placeholderTextColor={colors.placeholder} />
-                        <TouchableOpacity style={[styles.countBtn, { backgroundColor: "#7C5CBF" }]} onPress={() => setEditWeightKg((v) => { const n = parseFloat(v) || 0; return (n + 0.1).toFixed(1); })}>
+                        <TouchableOpacity style={[styles.countBtn, { backgroundColor: colors.purple }]} onPress={() => setEditWeightKg((v) => { const n = parseFloat(v) || 0; return (n + 0.1).toFixed(1); })}>
                           <Feather name="plus" size={18} color="#fff" />
                         </TouchableOpacity>
                         <Text style={[styles.countLabel, { color: colors.textSecondary }]}>kg</Text>
                       </View>
-                      <TouchableOpacity style={[styles.saveBtn, { backgroundColor: "#7C5CBF" }]} onPress={handleSaveWeight}>
+                      <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSaveWeight}>
                         <Text style={styles.saveText}>Save Weight</Text>
                       </TouchableOpacity>
                     </View>
@@ -1066,7 +1066,7 @@ function YearlyView({ year, bowelMap, todayStr, selectedDate, colors, onYearChan
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 22, paddingBottom: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  headerTitle: { fontSize: 23, fontWeight: "700" as const, letterSpacing: -0.6 },
+  headerTitle: { fontSize: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   viewTabsRow: { paddingHorizontal: 20, paddingTop: 15, paddingBottom: 2 },
   viewTabs: { flexDirection: "row", borderRadius: 11, padding: 3, borderWidth: 1 },
   viewTab: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: "center" },
@@ -1093,7 +1093,7 @@ const styles = StyleSheet.create({
   yearCell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: "center", justifyContent: "center" },
   yearDayText: { fontSize: 9 },
   yearDot: { width: 6, height: 6, borderRadius: 3 },
-  logEntryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginHorizontal: 20, marginBottom: 20, padding: 12, borderRadius: 10 },
+  logEntryBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginHorizontal: 20, marginBottom: 20, padding: 12, borderRadius: 999 },
   logEntryBtnText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
   photoStrip: { marginHorizontal: 20, marginBottom: 12, borderRadius: 12, padding: 17 },
   photoStripTitle: { fontSize: 14, fontWeight: "700" as const },
@@ -1101,7 +1101,7 @@ const styles = StyleSheet.create({
   photoThumb: { width: 70, height: 70, borderRadius: 12 },
   photoThumbDot: { width: 8, height: 8, borderRadius: 4, marginTop: 4 },
   trendCard: { marginHorizontal: 20, marginBottom: 12, borderRadius: 12, padding: 17 },
-  trendTitle: { fontSize: 17, fontWeight: "700" as const, marginBottom: 14, letterSpacing: -0.3 },
+  trendTitle: { fontSize: 17, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 14, letterSpacing: -0.3 },
   chipRow: { flexDirection: "row", gap: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   chipText: { fontSize: 12, fontWeight: "600" as const },
@@ -1119,7 +1119,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   bottomSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "85%" },
   sheetHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
-  sheetTitle: { fontSize: 18, fontWeight: "700" as const, marginBottom: 16 },
+  sheetTitle: { fontSize: 18, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 16 },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.5, marginBottom: 10 },
   radioRow: { gap: 8, marginBottom: 12 },
   radioOption: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
@@ -1129,7 +1129,7 @@ const styles = StyleSheet.create({
   countBtn: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   countInput: { fontSize: 24, fontWeight: "700" as const, minWidth: 50, textAlign: "center" },
   countLabel: { fontSize: 13, flex: 1 },
-  saveBtn: { padding: 14, borderRadius: 12, alignItems: "center" },
+  saveBtn: { padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
   cancelBtn: { padding: 14, borderRadius: 12, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },

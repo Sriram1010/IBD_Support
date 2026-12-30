@@ -41,7 +41,7 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
   );
 
   return (
-    <Animated.View entering={FadeInDown.duration(300)} testID="assistant-result-card" style={[s.card, { backgroundColor: colors.card, borderColor: care ? colors.destructive : colors.border }]}>
+    <Animated.View entering={FadeInDown.duration(300)} testID="assistant-result-card" style={[s.card, { backgroundColor: colors.card, borderColor: care ? colors.destructive : colors.card }]}>
       <Text style={[s.headline, { color: care ? colors.destructive : colors.text }]}>{result.headline}</Text>
       <View style={s.tags}>
         <View style={[s.tag, { backgroundColor: (care ? colors.destructive : fitColor) + "22" }]}>
@@ -149,7 +149,7 @@ export function ResultCard({ result, colors, onAddSuggestion, onSaveFeedback }: 
 
 const s = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 20, padding: 15, gap: 11 },
-  headline: { fontSize: 18, lineHeight: 23, fontWeight: "800", letterSpacing: -0.4 },
+  headline: { fontSize: 18, lineHeight: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.4 },
   tags: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   tag: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 9 },
   tagText: { fontSize: 11, fontWeight: "700" },
@@ -168,7 +168,7 @@ const s = StyleSheet.create({
   meta: { fontSize: 11, lineHeight: 16 },
   idea: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingBottom: 4, gap: 7 },
   ideaHead: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
-  button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 42, borderRadius: 13, marginBottom: 6 },
+  button: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 42, borderRadius: 999, marginBottom: 6 },
   buttonText: { fontSize: 13, fontWeight: "800" },
   feedback: { borderTopWidth: 1, paddingTop: 11, gap: 9 },
   choice: { minHeight: 36, justifyContent: "center", paddingHorizontal: 11, borderRadius: 12, borderWidth: 1 },

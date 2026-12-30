@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 22 },
   heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   eyebrow: { fontSize: 10, fontWeight: "700", letterSpacing: 1.5, marginBottom: 22 },
-  title: { fontSize: 36, fontWeight: "700", letterSpacing: -1.4 },
+  title: { fontSize: 36, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -1.4 },
   intro: { fontSize: 14, lineHeight: 22, marginTop: 8, marginBottom: 30 },
   list: { borderTopWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 18, borderBottomWidth: 1 },

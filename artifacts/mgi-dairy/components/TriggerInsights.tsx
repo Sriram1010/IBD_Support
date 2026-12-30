@@ -51,7 +51,7 @@ export function TriggerInsights({ colors }: { colors: Palette }) {
 
 const s = StyleSheet.create({
   card: { marginHorizontal: 20, marginTop: 16, borderRadius: 14, padding: 17, gap: 8 },
-  title: { fontSize: 18, fontWeight: "700" },
+  title: { fontSize: 18, fontFamily: "BricolageGrotesque_700Bold" },
   meta: { fontSize: 12, lineHeight: 17 },
   group: { gap: 7, marginTop: 6 },
   groupTitle: { fontSize: 13, fontWeight: "700" },

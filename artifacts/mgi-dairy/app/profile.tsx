@@ -123,7 +123,7 @@ function ProfileForm({ initialProfile }: { initialProfile: UserProfile }) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={[styles.profileIntro, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <View style={[styles.avatar, { backgroundColor: colors.gold }]}>
+          <View style={[styles.avatar, { backgroundColor: colors.accent }]}>
             <Text style={[styles.avatarText, { color: colors.onGold }]}>{initials}</Text>
           </View>
           <View style={styles.introCopy}>
@@ -249,14 +249,14 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   loading: { flex: 1, alignItems: "center", justifyContent: "center" },
   header: { minHeight: 58, paddingHorizontal: 16, paddingBottom: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  headerTitle: { fontSize: 18, fontWeight: "700" as const, letterSpacing: -0.3 },
+  headerTitle: { fontSize: 18, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.3 },
   iconButton: { width: 42, height: 42, alignItems: "center", justifyContent: "center" },
   headerSpacer: { width: 42 },
   profileIntro: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 16, flexDirection: "row", alignItems: "center", marginBottom: 28 },
   avatar: { width: 50, height: 50, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   avatarText: { fontSize: 19, fontWeight: "700" as const },
   introCopy: { flex: 1, marginLeft: 14 },
-  introTitle: { fontSize: 17, fontWeight: "700" as const },
+  introTitle: { fontSize: 17, fontFamily: "BricolageGrotesque_700Bold" },
   introSubtitle: { fontSize: 13, marginTop: 4 },
   sectionTitle: { fontSize: 12, fontWeight: "700" as const, letterSpacing: 0.9, textTransform: "uppercase", marginBottom: 10, marginLeft: 3 },
   sectionCard: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 17, marginBottom: 25 },
@@ -268,6 +268,6 @@ const styles = StyleSheet.create({
   passwordStatus: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 16 },
   passwordStatusText: { fontSize: 13 },
   helperText: { fontSize: 12, lineHeight: 18, marginTop: -2 },
-  saveButton: { minHeight: 50, borderRadius: 10, alignItems: "center", justifyContent: "center", marginTop: 2 },
+  saveButton: { minHeight: 50, borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: 2 },
   saveButtonText: { color: "#fff", fontSize: 16, fontWeight: "700" as const },
 });

@@ -174,7 +174,7 @@ const s = StyleSheet.create({
   header: { paddingHorizontal: 20, paddingBottom: 12, gap: 14 },
   headRow: { flexDirection: "row", alignItems: "flex-start" },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 1.8, marginTop: 8 },
-  title: { fontSize: 27, fontWeight: "800", letterSpacing: -1, marginTop: 4 },
+  title: { fontSize: 27, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -1, marginTop: 4 },
   iconBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   newBtn: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", minHeight: 48, borderRadius: 15 },
   newText: { fontSize: 15, fontWeight: "700" },

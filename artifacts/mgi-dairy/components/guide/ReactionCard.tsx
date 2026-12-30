@@ -54,7 +54,7 @@ export function ReactionCard({ colors }: { colors: Palette }) {
 
   if (saved) {
     return (
-      <View testID="reaction-saved" style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View testID="reaction-saved" style={[s.card, { backgroundColor: colors.card, borderColor: colors.card }]}>
         <View style={s.row}><Feather name="check-circle" size={17} color={colors.success} /><Text style={[s.title, { color: colors.text }]}>Reaction saved on this device</Text></View>
         <Text style={[s.food, { color: colors.text }]}>{saved.mealLabel}</Text>
         <Text style={[s.summary, { color: colors.textSecondary }]}>
@@ -69,7 +69,7 @@ export function ReactionCard({ colors }: { colors: Palette }) {
   }
 
   return (
-    <View testID="reaction-card" style={[s.card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+    <View testID="reaction-card" style={[s.card, { backgroundColor: colors.card, borderColor: colors.card }]}>
       <View style={s.row}><Feather name="activity" size={17} color={colors.teal} /><Text style={[s.title, { color: colors.text }]}>Log a reaction</Text></View>
       {label("WHAT DID YOU EAT?")}
       {recent.length > 0 && <View style={s.chips}>{recent.map((m, i) => chip(`meal-${i}`, m.length > 30 ? m.slice(0, 29) + "…" : m, food === m, () => setFood(m)))}</View>}
@@ -99,7 +99,7 @@ export function ReactionCard({ colors }: { colors: Palette }) {
 const s = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 20, padding: 15, gap: 10 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 15, fontWeight: "800" },
+  title: { fontSize: 15, fontFamily: "BricolageGrotesque_700Bold" },
   label: { fontSize: 10, fontWeight: "800", letterSpacing: 1.1, marginTop: 3 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { minHeight: 36, justifyContent: "center", paddingHorizontal: 11, borderRadius: 12, borderWidth: 1 },
@@ -107,6 +107,6 @@ const s = StyleSheet.create({
   input: { minHeight: 44, borderRadius: 13, paddingHorizontal: 12, paddingVertical: 11, fontSize: 13.5 },
   food: { fontSize: 16, fontWeight: "700" },
   summary: { fontSize: 13, lineHeight: 19 },
-  button: { minHeight: 44, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  button: { minHeight: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   buttonText: { fontSize: 14, fontWeight: "800" },
 });

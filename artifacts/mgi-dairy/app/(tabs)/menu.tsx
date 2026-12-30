@@ -169,9 +169,9 @@ export default function MenuScreen() {
             accessibilityRole="button"
             accessibilityLabel="Open AI meal assistant"
             onPress={() => router.push("/ai-meals" as any)}
-            style={[styles.aiMealsButton, { backgroundColor: colors.gold }]}
+            style={[styles.aiMealsButton, { backgroundColor: colors.purple }]}
           >
-            <Feather name="cpu" size={20} color={colors.onGold} />
+            <Feather name="cpu" size={20} color="#FFFFFF" />
           </TouchableOpacity>
           <ProfileSettingsButton color={colors.headerText} />
         </View>
@@ -334,7 +334,7 @@ export default function MenuScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 22, paddingBottom: 15, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  headerTitle: { fontSize: 23, fontWeight: "700" as const, letterSpacing: -0.6 },
+  headerTitle: { fontSize: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerSub: { fontSize: 12, marginTop: 3 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   aiMealsButton: { width: 35, height: 35, borderRadius: 10, alignItems: "center", justifyContent: "center" },
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" },
   modalCard: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, maxHeight: "90%", paddingBottom: 40 },
   modalHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 16 },
-  modalTitle: { fontSize: 18, fontWeight: "700" as const },
+  modalTitle: { fontSize: 18, fontFamily: "BricolageGrotesque_700Bold" },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, marginTop: 14, marginBottom: 4 },
   fieldValue: { fontSize: 15, fontWeight: "500" as const },
   dayPicker: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderWidth: 1, borderRadius: 12 },
@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, paddingHorizontal: 12, fontSize: 15 },
   textareaRow: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 },
   textarea: { fontSize: 14, minHeight: 70 },
-  saveBtn: { marginTop: 20, borderRadius: 12, paddingVertical: 14, alignItems: "center" },
+  saveBtn: { marginTop: 20, borderRadius: 999, paddingVertical: 14, alignItems: "center" },
   saveBtnText: { color: "#fff", fontSize: 16, fontWeight: "700" as const },
   webContainer: { flex: 1 },
   webToolbar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, paddingVertical: 10 },

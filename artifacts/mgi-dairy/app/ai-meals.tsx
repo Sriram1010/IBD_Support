@@ -685,7 +685,7 @@ export default function AiMealsScreen() {
 
         <View style={[styles.dock, { backgroundColor: colors.background, paddingBottom: isGuideTab ? 8 : bottomPad }]}>
           {(
-            <View style={[styles.dockComposer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.dockComposer, { backgroundColor: colors.card, borderColor: colors.card }]}>
               <TouchableOpacity testID="assistant-pick-image" accessibilityLabel="Choose food photo" onPress={() => pickImage(false)} style={styles.dockTool}>
                 <Feather name="image" size={20} color={colors.teal} />
               </TouchableOpacity>
@@ -760,7 +760,7 @@ const styles = StyleSheet.create({
   dockComposer: { flexDirection: "row", alignItems: "flex-end", borderWidth: 1, borderRadius: 24, paddingLeft: 6, paddingRight: 5, paddingVertical: 5, gap: 2 },
   dockTool: { width: 38, height: 44, alignItems: "center", justifyContent: "center" },
   dockInput: { flex: 1, fontSize: 15, minHeight: 44, maxHeight: 110, paddingTop: 12, paddingBottom: 12, paddingHorizontal: 6 },
-  headerTitle: { fontSize: 17, fontWeight: "700" as const, letterSpacing: -0.4 },
+  headerTitle: { fontSize: 17, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.4 },
   scrollContent: { paddingHorizontal: 22, paddingTop: 18 },
 
   hero: { paddingTop: 22, paddingBottom: 9, alignItems: "flex-start" },
@@ -781,7 +781,7 @@ const styles = StyleSheet.create({
   composerTools: { flexDirection: "row", alignItems: "center", gap: 7 },
   toolBtn: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   composerFootnote: { fontSize: 11 },
-  sendBtn: { width: 44, height: 44, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  sendBtn: { width: 44, height: 44, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   contextPanel: { borderWidth: 1, borderRadius: 21, marginTop: 3, padding: 18 },
   contextHeading: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 17 },
   contextHeadingText: { fontSize: 15, fontWeight: "700" as const },
@@ -874,7 +874,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 16,
-    borderRadius: 15,
+    borderRadius: 999,
     gap: 8
   },
   primaryBtnText: { fontSize: 15, fontWeight: "700" as const },
@@ -924,7 +924,7 @@ const styles = StyleSheet.create({
   disclaimer: { fontSize: 11, lineHeight: 17, marginTop: 7, marginHorizontal: 3 },
 
   consentIconContainer: { alignItems: "center", justifyContent: "center", alignSelf: "center", width: 62, height: 62, borderRadius: 20, marginTop: 24, marginBottom: 8 },
-  consentTitle: { fontSize: 29, lineHeight: 35, fontWeight: "800" as const, textAlign: "center", marginBottom: 0, letterSpacing: -1 },
+  consentTitle: { fontSize: 29, lineHeight: 35, fontFamily: "BricolageGrotesque_700Bold", textAlign: "center", marginBottom: 0, letterSpacing: -1 },
   consentDesc: { fontSize: 14, lineHeight: 22, textAlign: "center", marginBottom: 7 },
   consentBox: { padding: 20, borderRadius: 21, borderWidth: 1 },
   consentBoxTitle: { fontSize: 16, fontWeight: "700" as const, marginBottom: 12 },

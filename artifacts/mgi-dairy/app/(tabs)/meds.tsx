@@ -99,8 +99,8 @@ export default function MedsScreen() {
             <Text style={[styles.headerSub, { color: colors.headerTextSecondary }]}>Daily meds & supplements</Text>
           </View>
           <View style={styles.headerActions}>
-            <TouchableOpacity style={[styles.headerAddBtn, { backgroundColor: colors.gold }]} onPress={openAdd}>
-              <Feather name="plus" size={18} color={colors.onGold} />
+            <TouchableOpacity style={[styles.headerAddBtn, { backgroundColor: colors.purple }]} onPress={openAdd}>
+              <Feather name="plus" size={18} color="#FFFFFF" />
             </TouchableOpacity>
             <ProfileSettingsButton color={colors.headerText} />
           </View>
@@ -117,9 +117,9 @@ export default function MedsScreen() {
               <Feather name="package" size={48} color={colors.placeholder} />
               <Text style={[styles.emptyTitle, { color: colors.text }]}>No medications added</Text>
               <Text style={[styles.emptySub, { color: colors.textSecondary }]}>Add your daily medications and supplements with reminders.</Text>
-              <TouchableOpacity style={[styles.emptyAddBtn, { backgroundColor: colors.gold }]} onPress={openAdd}>
-                <Feather name="plus" size={16} color={colors.onGold} />
-                <Text style={[styles.emptyAddText, { color: colors.onGold }]}>Add First Medication</Text>
+              <TouchableOpacity style={[styles.emptyAddBtn, { backgroundColor: colors.purple }]} onPress={openAdd}>
+                <Feather name="plus" size={16} color="#FFFFFF" />
+                <Text style={[styles.emptyAddText, { color: "#FFFFFF" }]}>Add First Medication</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -141,8 +141,8 @@ export default function MedsScreen() {
                         </View>
                       ) : (
                         DAYS.map((d) => (
-                          <View key={d.key} style={[styles.dayChip, days.includes(d.key) ? { backgroundColor: colors.gold } : { backgroundColor: colors.sectionBg }]}>
-                          <Text style={[styles.dayChipText, { color: days.includes(d.key) ? colors.onGold : colors.placeholder }]}>{d.label}</Text>
+                          <View key={d.key} style={[styles.dayChip, days.includes(d.key) ? { backgroundColor: colors.purple } : { backgroundColor: colors.sectionBg }]}>
+                          <Text style={[styles.dayChipText, { color: days.includes(d.key) ? "#FFFFFF" : colors.placeholder }]}>{d.label}</Text>
                           </View>
                         ))
                       )}
@@ -197,10 +197,10 @@ export default function MedsScreen() {
                     {DAYS.map((d) => (
                       <TouchableOpacity
                         key={d.key}
-                        style={[styles.weekdayBtn, reminderDays.includes(d.key) ? { backgroundColor: colors.gold } : { backgroundColor: colors.sectionBg, borderColor: colors.border, borderWidth: 1 }]}
+                        style={[styles.weekdayBtn, reminderDays.includes(d.key) ? { backgroundColor: colors.purple } : { backgroundColor: colors.sectionBg, borderColor: colors.border, borderWidth: 1 }]}
                         onPress={() => toggleDay(d.key)}
                       >
-                        <Text style={[styles.weekdayBtnText, { color: reminderDays.includes(d.key) ? colors.onGold : colors.textSecondary }]}>{d.label}</Text>
+                        <Text style={[styles.weekdayBtnText, { color: reminderDays.includes(d.key) ? "#FFFFFF" : colors.textSecondary }]}>{d.label}</Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -228,8 +228,8 @@ export default function MedsScreen() {
                     <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.sectionBg }]} onPress={() => setShowSheet(false)}>
                       <Text style={[styles.cancelText, { color: colors.textSecondary }]}>Cancel</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.gold }]} onPress={handleSave}>
-                      <Text style={[styles.saveText, { color: colors.onGold }]}>Save</Text>
+                    <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.purple }]} onPress={handleSave}>
+                      <Text style={[styles.saveText, { color: "#FFFFFF" }]}>Save</Text>
                     </TouchableOpacity>
                   </View>
                 </ScrollView>
@@ -245,7 +245,7 @@ export default function MedsScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 22, paddingBottom: 14, flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" },
-  headerTitle: { fontSize: 23, fontWeight: "700" as const, letterSpacing: -0.6 },
+  headerTitle: { fontSize: 23, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.6 },
   headerSub: { fontSize: 12, marginTop: 3 },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
   headerAddBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   emptyContainer: { alignItems: "center", paddingTop: 80, gap: 12 },
   emptyTitle: { fontSize: 18, fontWeight: "600" as const },
   emptySub: { fontSize: 14, textAlign: "center", paddingHorizontal: 40 },
-  emptyAddBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 24, marginTop: 8 },
+  emptyAddBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 999, marginTop: 8 },
   emptyAddText: { color: "#fff", fontSize: 14, fontWeight: "600" as const },
   medCard: { flexDirection: "row", alignItems: "flex-start", borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, padding: 15, marginBottom: 9, gap: 12 },
   medIcon: { width: 38, height: 38, borderRadius: 9, alignItems: "center", justifyContent: "center" },
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" },
   bottomSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: "90%" },
   sheetHandle: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
-  sheetTitle: { fontSize: 20, fontWeight: "700" as const, marginBottom: 16 },
+  sheetTitle: { fontSize: 20, fontFamily: "BricolageGrotesque_700Bold", marginBottom: 16 },
   fieldLabel: { fontSize: 12, fontWeight: "600" as const, letterSpacing: 0.5, marginBottom: 8 },
   input: { height: 48, borderRadius: 10, paddingHorizontal: 14, fontSize: 15 },
   notesInputRow: { flexDirection: "row", alignItems: "flex-start", borderRadius: 10, padding: 12, minHeight: 90 },
@@ -290,6 +290,6 @@ const styles = StyleSheet.create({
   modalButtons: { flexDirection: "row", gap: 12, marginTop: 16 },
   cancelBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
   cancelText: { fontSize: 15, fontWeight: "600" as const },
-  saveBtn: { flex: 1, padding: 14, borderRadius: 12, alignItems: "center" },
+  saveBtn: { flex: 1, padding: 14, borderRadius: 999, alignItems: "center" },
   saveText: { color: "#fff", fontSize: 15, fontWeight: "600" as const },
 });

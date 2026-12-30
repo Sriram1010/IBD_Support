@@ -194,7 +194,7 @@ const s = StyleSheet.create({
   mark: { width: 52, height: 52, borderRadius: 18, alignItems: "center", justifyContent: "center", marginTop: 6, marginBottom: 22, transform: [{ rotate: "-8deg" }] },
   markInner: { position: "absolute", width: 36, height: 36, borderRadius: 13, borderWidth: 1.5, opacity: 0.35 },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 1.8 },
-  title: { fontSize: 30, lineHeight: 35, fontWeight: "800", letterSpacing: -1.2, marginTop: 8 },
+  title: { fontSize: 30, lineHeight: 35, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -1.2, marginTop: 8 },
   subtitle: { fontSize: 14, lineHeight: 21, marginTop: 10, maxWidth: 330 },
   label: { fontSize: 10, fontWeight: "800", letterSpacing: 1.2, marginBottom: 8, textTransform: "uppercase" },
   input: { borderWidth: 1, borderRadius: 15, minHeight: 50, paddingHorizontal: 15, fontSize: 15 },

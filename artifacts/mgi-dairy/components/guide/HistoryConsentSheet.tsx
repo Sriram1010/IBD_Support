@@ -47,7 +47,7 @@ const s = StyleSheet.create({
   sheet: { maxHeight: "88%", borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 10 },
   grab: { width: 40, height: 4, borderRadius: 2, alignSelf: "center", marginBottom: 16 },
   eyebrow: { fontSize: 10, fontWeight: "800", letterSpacing: 1.6 },
-  title: { fontSize: 22, lineHeight: 27, fontWeight: "800", letterSpacing: -0.7 },
+  title: { fontSize: 22, lineHeight: 27, fontFamily: "BricolageGrotesque_700Bold", letterSpacing: -0.7 },
   body: { fontSize: 14, lineHeight: 20 },
   box: { borderWidth: 1, borderRadius: 20, padding: 16, gap: 12 },
   row: { flexDirection: "row", gap: 10 },
